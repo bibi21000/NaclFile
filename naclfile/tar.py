@@ -1,4 +1,3 @@
-# -*- encoding: utf-8 -*-
 """ TarFile interface.
 
 """
@@ -8,14 +7,15 @@ __email__ = 'bibi21000@gmail.com'
 import tarfile
 
 from cofferfile import _open_cls
-from . import CHUNK_SIZE, READ, WRITE, APPEND, EXCLUSIVE # noqa F401
+
+from . import APPEND, CHUNK_SIZE, EXCLUSIVE, READ, WRITE  # noqa F401
 from .zstd import NaclFile as ZstdNaclFile
 
 
 class TarFile(tarfile.TarFile):
     """Based on TarFfile with encryption"""
 
-    def __init__(self, name, mode='r', fileobj=None, secret_key=None, **kwargs):
+    def __init__(self, name=None, mode='r', fileobj=None, secret_key=None, **kwargs):
         """Init the TarZstdNaclFile"""
         level_or_option = kwargs.pop('level_or_option', None)
         zstd_dict = kwargs.pop('zstd_dict', None)
@@ -41,7 +41,6 @@ class TarFile(tarfile.TarFile):
                 self.nacl_file.close()
 
     def __repr__(self):
-        """ """
         s = repr(self.nacl_file)
         return '<TarZstdNacl ' + s[1:-1] + ' ' + hex(id(self)) + '>'
 

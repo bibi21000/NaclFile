@@ -1,4 +1,3 @@
-# -*- encoding: utf-8 -*-
 """
 
 .. include:: ../README.md
@@ -9,8 +8,17 @@
 __author__ = 'bibi21000 aka Sébastien GALLET'
 __email__ = 'bibi21000@gmail.com'
 
-from cofferfile import EncryptFile, Cryptor, _open_t
-from cofferfile import WRITE_BUFFER_SIZE, CHUNK_SIZE, READ, WRITE, APPEND, EXCLUSIVE # noqa F401
+from cofferfile import (  # noqa F401
+    APPEND,
+    CHUNK_SIZE,
+    EXCLUSIVE,
+    READ,
+    WRITE,
+    WRITE_BUFFER_SIZE,
+    Cryptor,
+    EncryptFile,
+    _open_t,
+)
 from cofferfile.decorator import reify
 
 __all__ = ["NaclCryptor", "NaclFile", "open"]
@@ -93,7 +101,7 @@ class NaclCryptor(Cryptor):
         """ """
         super().__init__(**kwargs)
         if secret_key is None:
-            raise ValueError("Invalid secret_key: {!r}".format(secret_key))
+            raise ValueError(f"Invalid secret_key: {secret_key!r}")
         self.secret = self._imp_nacl_secret.SecretBox(secret_key)
 
     @classmethod
@@ -113,19 +121,6 @@ class NaclCryptor(Cryptor):
             password = password.encode()
         return salt, self._imp_nacl_pwhash_argon2i.kdf(key_len, password, salt,
                  opslimit=ops, memlimit=mem)
-
-    # ~ def derive(self, password, salt=None, key_len=64, ops=None, mem=None):
-        # ~ """Derive a key from password (experimental)
-        # ~ See https://pynacl.readthedocs.io/en/latest/password_hashing/#key-derivation
-        # ~ """
-        # ~ if salt is None:
-            # ~ salt = self._imp_nacl_utils.get_random_bytes(self._imp_nacl_pwhash_scrypt.SALTBYTES)
-        # ~ if ops is None:
-            # ~ ops = self._imp_nacl_pwhash_scrypt.OPSLIMIT_SENSITIVE
-        # ~ if mem is None:
-            # ~ mem = self._imp_nacl_pwhash_scrypt.MEMLIMIT_SENSITIVE
-        # ~ return self._imp_nacl_pwhash_scrypt.kdf(key_len, password, salt,
-                 # ~ opslimit=ops, memlimit=mem)
 
     def _decrypt(self, chunk):
         """ """

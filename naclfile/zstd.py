@@ -1,20 +1,19 @@
-# -*- encoding: utf-8 -*-
 """ Zstd / NaclFile interface.
 """
 __author__ = 'bibi21000 aka Sébastien GALLET'
 __email__ = 'bibi21000@gmail.com'
 
 import pyzstd
-from pyzstd import CParameter, DParameter # noqa F401
-
+from pyzstd import CParameter, DParameter  # noqa F401
 from cofferfile import _open_cls
 from cofferfile.zstd import clean_level_or_option
-from . import CHUNK_SIZE, READ, WRITE, APPEND, EXCLUSIVE # noqa F401
+
+from . import APPEND, CHUNK_SIZE, EXCLUSIVE, READ, WRITE  # noqa F401
 from . import NaclFile as _NaclFile
 
 class NaclFile(pyzstd.ZstdFile):
 
-    def __init__(self, name, mode='r', fileobj=None,
+    def __init__(self, filename=None, mode='r', fileobj=None,
             level_or_option=None, zstd_dict=None,
             secret_key=None, **kwargs):
         """Constructor for the NaclFile class.
@@ -54,7 +53,7 @@ class NaclFile(pyzstd.ZstdFile):
         """
         kwargs.pop('cryptor', None)
         chunk_size = kwargs.pop('chunk_size', CHUNK_SIZE)
-        self.nacl_file = _NaclFile(name, mode, fileobj=fileobj,
+        self.nacl_file = _NaclFile(filename, mode, fileobj=fileobj,
             secret_key=secret_key, chunk_size=chunk_size, **kwargs)
         try:
             super().__init__(self.nacl_file, zstd_dict=zstd_dict,
