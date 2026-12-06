@@ -69,21 +69,18 @@ class NaclFile(EncryptFile):
 
 class NaclCryptor(Cryptor):
 
-    @classmethod
     @reify
     def _imp_nacl_secret(cls):
         """Lazy loader for nacl.secret"""
         import importlib
         return importlib.import_module('nacl.secret')
 
-    @classmethod
     @reify
     def _imp_nacl_utils(cls):
         """Lazy loader for nacl.utils"""
         import importlib
         return importlib.import_module('nacl.utils')
 
-    @classmethod
     @reify
     def _imp_nacl_pwhash_argon2i(cls):
         """Lazy loader for nacl.pwhash.argon2id"""
