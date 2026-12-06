@@ -11,6 +11,7 @@ from pyzstd import CParameter, DParameter  # noqa F401
 from . import APPEND, CHUNK_SIZE, EXCLUSIVE, READ, WRITE  # noqa F401
 from . import NaclFile as _NaclFile
 
+
 class NaclFile(pyzstd.ZstdFile):
 
     def __init__(self, filename=None, mode='r', fileobj=None,

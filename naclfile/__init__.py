@@ -64,7 +64,6 @@ class NaclFile(EncryptFile):
             cryptor='nacl', secret_key=secret_key)
 
     def __repr__(self):
-        """ """
         s = repr(self.myfileobj)
         return '<NaclFile ' + s[1:-1] + ' ' + hex(id(self)) + '>'
 
@@ -98,7 +97,6 @@ class NaclCryptor(Cryptor):
         # ~ return importlib.import_module('nacl.pwhash.scrypt')
 
     def __init__(self, secret_key=None, **kwargs):
-        """ """
         super().__init__(**kwargs)
         if secret_key is None:
             raise ValueError(f"Invalid secret_key: {secret_key!r}")
@@ -123,12 +121,11 @@ class NaclCryptor(Cryptor):
                  opslimit=ops, memlimit=mem)
 
     def _decrypt(self, chunk):
-        """ """
         return self.secret.decrypt(chunk)
 
     def _encrypt(self, chunk):
-        """ """
         return self.secret.encrypt(chunk)
+
 
 def open(filename, mode="rb", secret_key=None,
          encoding=None, errors=None, newline=None,
