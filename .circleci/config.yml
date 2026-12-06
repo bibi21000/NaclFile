@@ -82,10 +82,13 @@ jobs:
       - install
       # The options of pytest (coverage of naclfile, html report) live in pyproject.toml.
       # The benchmarks are too slow and too noisy for a shared runner.
+      # "-n auto" must NOT be used here: it counts the CPUs of the host (36 workers), not
+      # those of the container (medium = 2 vCPU / 4 GB). 36 workers eat ~3 GB just
+      # by existing, and the OOM killer then kills a worker at random.
       - run:
           name: pytest (with coverage)
           command: |
-            pytest -n auto --ignore=tests/test_benchmark.py \
+            pytest -n 2 --ignore=tests/test_benchmark.py \
               --cov-report xml --random-order \
               --junitxml=test-results/pytest/junit.xml -o junit_family=legacy
       # Feeds the "Tests" tab of the job and the test insights of CircleCI.

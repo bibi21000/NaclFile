@@ -83,9 +83,15 @@ class NaclCryptor(Cryptor):
 
     @reify
     def _imp_nacl_pwhash_argon2i(cls):
-        """Lazy loader for nacl.pwhash.argon2id"""
+        """Lazy loader for nacl.pwhash.argon2i"""
         import importlib
         return importlib.import_module('nacl.pwhash.argon2i')
+
+    @reify
+    def _imp_nacl_pwhash_argon2id(cls):
+        """Lazy loader for nacl.pwhash.argon2id"""
+        import importlib
+        return importlib.import_module('nacl.pwhash.argon2id')
 
     # ~ @reify
     # ~ def _imp_nacl_pwhash_scrypt(cls):
@@ -100,21 +106,39 @@ class NaclCryptor(Cryptor):
         self.secret = self._imp_nacl_secret.SecretBox(secret_key)
 
     @classmethod
-    def derive(self, password, salt=None, key_len=None, ops=None, mem=None):
+    def derive(self, password, salt=None, key_len=None, ops=None, mem=None,
+            algo='argon2id'):
         """Derive a key from password (experimental)
         See https://pynacl.readthedocs.io/en/latest/password_hashing/#key-derivation
+
+        The algorithm is argon2id (recommended by RFC 9106), with the MODERATE
+        limits by default (3 passes, 256 MiB).
+        'argon2i' is only kept to derive again the keys created by previous
+        versions (which used argon2i with the SENSITIVE limits: 8 passes, 512 MiB):
+        it is the default limits of this algorithm.
+
+        The algorithm, ops, mem and the salt must be the same to get the same key:
+        keep them with the encrypted data.
         """
+        if algo == 'argon2id':
+            kdf_mod = self._imp_nacl_pwhash_argon2id
+            def_ops, def_mem = kdf_mod.OPSLIMIT_MODERATE, kdf_mod.MEMLIMIT_MODERATE
+        elif algo == 'argon2i':
+            kdf_mod = self._imp_nacl_pwhash_argon2i
+            def_ops, def_mem = kdf_mod.OPSLIMIT_SENSITIVE, kdf_mod.MEMLIMIT_SENSITIVE
+        else:
+            raise ValueError(f"Invalid algo: {algo!r} (argon2id or argon2i)")
         if key_len is None:
             key_len = self._imp_nacl_secret.SecretBox.KEY_SIZE
         if salt is None:
-            salt = self._imp_nacl_utils.random(self._imp_nacl_pwhash_argon2i.SALTBYTES)
+            salt = self._imp_nacl_utils.random(kdf_mod.SALTBYTES)
         if ops is None:
-            ops = self._imp_nacl_pwhash_argon2i.OPSLIMIT_SENSITIVE
+            ops = def_ops
         if mem is None:
-            mem = self._imp_nacl_pwhash_argon2i.MEMLIMIT_SENSITIVE
+            mem = def_mem
         if isinstance(password, str):
             password = password.encode()
-        return salt, self._imp_nacl_pwhash_argon2i.kdf(key_len, password, salt,
+        return salt, kdf_mod.kdf(key_len, password, salt,
                  opslimit=ops, memlimit=mem)
 
     def _decrypt(self, chunk):
