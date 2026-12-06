@@ -8,6 +8,8 @@
 __author__ = 'bibi21000 aka Sébastien GALLET'
 __email__ = 'bibi21000@gmail.com'
 
+from types import MappingProxyType
+
 from cofferfile import (  # noqa F401
     APPEND,
     CHUNK_SIZE,
@@ -121,7 +123,7 @@ class NaclCryptor(Cryptor):
     }, default=3)
 
     # Limits used when only the algorithm is given (as before the profiles)
-    _ALGO_LIMITS = {'argon2id': (3, 268435456), 'argon2i': (8, 536870912)}
+    _ALGO_LIMITS = MappingProxyType({'argon2id': (3, 268435456), 'argon2i': (8, 536870912)})
 
     @classmethod
     def derive(cls, password, salt=None, key_len=None, ops=None, mem=None,
