@@ -11,9 +11,18 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 
 ### Changed
 
-- Add argon2id and use it by default
-
 ### Removed
+
+
+## [1.0.0] - 2026/12/06
+
+### Added
+
+- Add support for python 3.13 and 3.14
+
+### Changed
+
+- Add argon2id and use it by default (Can break your old crypted files. Test it)
 
 
 ## [0.0.5] - 2025/03/22
