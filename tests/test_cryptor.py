@@ -13,7 +13,7 @@ from naclfile import NaclCryptor as Cryptor
 
 import pytest
 
-# The default of Cryptor.derive is argon2id MODERATE: 256 MiB per call. Run in parallel (xdist)
+# The default of Cryptor.derive is argon2id, 8 passes, 512 MiB per call. Run in parallel (xdist)
 # it can exhaust the memory of a CI runner. Only test_cryptor_class and
 # test_cryptor_defaults keep the defaults (to cover them), the others use light parameters.
 FAST = dict(ops=argon2id.OPSLIMIT_INTERACTIVE, mem=argon2id.MEMLIMIT_INTERACTIVE)
@@ -66,12 +66,20 @@ def test_cryptor_derive_2(random_path, random_name):
     assert uncrypted == text
 
 def test_cryptor_defaults():
-    """The defaults are argon2id with the MODERATE limits"""
+    """The defaults are argon2id with 8 passes and 512 MiB (profile 3)"""
     salt, key = Cryptor.derive('test', salt=SALT)
     assert salt == SALT
     assert len(key) == SecretBox.KEY_SIZE
     assert key == argon2id.kdf(SecretBox.KEY_SIZE, b'test', SALT,
+        opslimit=8, memlimit=512 * 1024 * 1024)
+
+def test_cryptor_profile_2_is_the_previous_default():
+    """profile=2 derives again the keys of the previous release (argon2id MODERATE)"""
+    _, key = Cryptor.derive('test', salt=SALT, profile=2)
+    assert key == argon2id.kdf(SecretBox.KEY_SIZE, b'test', SALT,
         opslimit=argon2id.OPSLIMIT_MODERATE, memlimit=argon2id.MEMLIMIT_MODERATE)
+    _, default = Cryptor.derive('test', salt=SALT)
+    assert key != default
 
 def test_cryptor_argon2id():
     salt, key = Cryptor.derive('test', salt=SALT, **FAST)

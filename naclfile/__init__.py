@@ -20,6 +20,7 @@ from cofferfile import (  # noqa F401
     _open_t,
 )
 from cofferfile.decorator import reify
+from cofferfile.kdf import KdfProfiles
 
 __all__ = ["NaclCryptor", "NaclFile", "open"]
 
@@ -30,7 +31,7 @@ class NaclFile(EncryptFile):
     """
     def __init__(self, filename=None, mode=None, fileobj=None,
             chunk_size=CHUNK_SIZE, write_buffer_size=WRITE_BUFFER_SIZE,
-            secret_key=None
+            secret_key=None, format_version=None, allow_legacy=True,
         ):
         """Constructor for the NaclFile class.
 
@@ -61,7 +62,8 @@ class NaclFile(EncryptFile):
         """
         super().__init__(filename=filename, mode=mode, fileobj=fileobj,
             chunk_size=chunk_size, write_buffer_size=write_buffer_size,
-            cryptor='nacl', secret_key=secret_key)
+            cryptor='nacl', secret_key=secret_key,
+            format_version=format_version, allow_legacy=allow_legacy)
 
     def __repr__(self):
         s = repr(self.myfileobj)
@@ -105,41 +107,56 @@ class NaclCryptor(Cryptor):
             raise ValueError(f"Invalid secret_key: {secret_key!r}")
         self.secret = self._imp_nacl_secret.SecretBox(secret_key)
 
+    KDF_PROFILES = KdfProfiles({
+        # Frozen profiles: never edit one, add a new one (see docs/UPGRADING.md).
+        # The values are literals on purpose: libsodium constants may change.
+        # 1: first releases, argon2i SENSITIVE (8 passes, 512 MiB).
+        1: dict(algo='argon2i', ops=8, mem=536870912, key_len=32, salt_len=16),
+        # 2: argon2id MODERATE (3 passes, 256 MiB).
+        2: dict(algo='argon2id', ops=3, mem=268435456, key_len=32, salt_len=16),
+        # 3: argon2id (RFC 9106) with at least the cost of every previous
+        # profile: the 8 passes of profile 1 and twice the memory of profile 2
+        # (8 passes, 512 MiB: fits in machines with 1 GiB of memory).
+        3: dict(algo='argon2id', ops=8, mem=536870912, key_len=32, salt_len=16),
+    }, default=3)
+
+    # Limits used when only the algorithm is given (as before the profiles)
+    _ALGO_LIMITS = {'argon2id': (3, 268435456), 'argon2i': (8, 536870912)}
+
     @classmethod
-    def derive(self, password, salt=None, key_len=None, ops=None, mem=None,
-            algo='argon2id'):
+    def derive(cls, password, salt=None, key_len=None, ops=None, mem=None,
+            algo=None, *, profile=None):
         """Derive a key from password (experimental)
         See https://pynacl.readthedocs.io/en/latest/password_hashing/#key-derivation
 
-        The algorithm is argon2id (recommended by RFC 9106), with the MODERATE
-        limits by default (3 passes, 256 MiB).
-        'argon2i' is only kept to derive again the keys created by previous
-        versions (which used argon2i with the SENSITIVE limits: 8 passes, 512 MiB):
-        it is the default limits of this algorithm.
+        The parameters come from the KDF profile (see ``KDF_PROFILES``). The
+        default profile is the strongest one (argon2id, RFC 9106);
+        ``profile=2`` derives again the key of the previous release (argon2id
+        MODERATE) and ``profile=1`` the one of the first releases (argon2i).
+        Explicit ``key_len``, ``ops``, ``mem`` and ``algo`` override the
+        profile. When only ``algo`` is given and is not the one of the
+        profile, the limits of the algorithm are used (3 passes / 256 MiB for
+        argon2id, 8 passes / 512 MiB for argon2i).
 
-        The algorithm, ops, mem and the salt must be the same to get the same key:
-        keep them with the encrypted data.
+        The profile and the salt are not stored in the encrypted file: keep
+        them with it. Returns ``(salt, key)``.
         """
-        if algo == 'argon2id':
-            kdf_mod = self._imp_nacl_pwhash_argon2id
-            def_ops, def_mem = kdf_mod.OPSLIMIT_MODERATE, kdf_mod.MEMLIMIT_MODERATE
-        elif algo == 'argon2i':
-            kdf_mod = self._imp_nacl_pwhash_argon2i
-            def_ops, def_mem = kdf_mod.OPSLIMIT_SENSITIVE, kdf_mod.MEMLIMIT_SENSITIVE
-        else:
+        if algo is not None and algo not in cls._ALGO_LIMITS:
             raise ValueError(f"Invalid algo: {algo!r} (argon2id or argon2i)")
-        if key_len is None:
-            key_len = self._imp_nacl_secret.SecretBox.KEY_SIZE
+        base = cls.kdf_params(profile)
+        if algo is not None and algo != base['algo'] and ops is None and mem is None:
+            ops, mem = cls._ALGO_LIMITS[algo]
+        params = cls.kdf_params(profile, key_len=key_len, ops=ops, mem=mem, algo=algo)
+        if params['algo'] == 'argon2id':
+            kdf_mod = cls._imp_nacl_pwhash_argon2id
+        else:
+            kdf_mod = cls._imp_nacl_pwhash_argon2i
         if salt is None:
-            salt = self._imp_nacl_utils.random(kdf_mod.SALTBYTES)
-        if ops is None:
-            ops = def_ops
-        if mem is None:
-            mem = def_mem
+            salt = cls._imp_nacl_utils.random(kdf_mod.SALTBYTES)
         if isinstance(password, str):
             password = password.encode()
-        return salt, kdf_mod.kdf(key_len, password, salt,
-                 opslimit=ops, memlimit=mem)
+        return salt, kdf_mod.kdf(params['key_len'], password, salt,
+            opslimit=params['ops'], memlimit=params['mem'])
 
     def _decrypt(self, chunk):
         return self.secret.decrypt(chunk)
@@ -150,7 +167,7 @@ class NaclCryptor(Cryptor):
 
 def open(filename, mode="rb", secret_key=None,
          encoding=None, errors=None, newline=None,
-         chunk_size=CHUNK_SIZE):
+         chunk_size=CHUNK_SIZE, format_version=None, allow_legacy=True):
     """Open an Nacl file in binary or text mode.
 
     The filename argument can be an actual filename (a str or bytes object), or
@@ -170,8 +187,12 @@ def open(filename, mode="rb", secret_key=None,
 
     Encryption is done by chunks to reduce memory footprint. The default
     chunk_size is 64KB.
+
+    Files are written with the chunk format ``format_version`` (default: the
+    current one). Older files are read unless ``allow_legacy=False``.
     """
     return _open_t(filename, mode=mode,
          encoding=encoding, errors=errors, newline=newline,
          chunk_size=chunk_size,
-         cryptor='nacl', secret_key=secret_key)
+         cryptor='nacl', secret_key=secret_key,
+         format_version=format_version, allow_legacy=allow_legacy)

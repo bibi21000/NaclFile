@@ -53,9 +53,12 @@ class NaclFile(pyzstd.ZstdFile):
         Look at `pyzstd documentation <https://pyzstd.readthedocs.io/en/stable/#advanced-parameters>`_
         """
         kwargs.pop('cryptor', None)
+        format_version = kwargs.pop('format_version', None)
+        allow_legacy = kwargs.pop('allow_legacy', True)
         chunk_size = kwargs.pop('chunk_size', CHUNK_SIZE)
         self.nacl_file = _NaclFile(filename, mode, fileobj=fileobj,
-            secret_key=secret_key, chunk_size=chunk_size, **kwargs)
+            secret_key=secret_key, chunk_size=chunk_size, **kwargs,
+            format_version=format_version, allow_legacy=allow_legacy)
         try:
             super().__init__(self.nacl_file, zstd_dict=zstd_dict,
                 level_or_option=clean_level_or_option(level_or_option, mode=mode), mode=mode, **kwargs)
