@@ -111,13 +111,13 @@ class NaclCryptor(Cryptor):
         # Frozen profiles: never edit one, add a new one (see docs/UPGRADING.md).
         # The values are literals on purpose: libsodium constants may change.
         # 1: first releases, argon2i SENSITIVE (8 passes, 512 MiB).
-        1: dict(algo='argon2i', ops=8, mem=536870912, key_len=32, salt_len=16),
+        1: {'algo': 'argon2i', 'ops': 8, 'mem': 536870912, 'key_len': 32, 'salt_len': 16},
         # 2: argon2id MODERATE (3 passes, 256 MiB).
-        2: dict(algo='argon2id', ops=3, mem=268435456, key_len=32, salt_len=16),
+        2: {'algo': 'argon2id', 'ops': 3, 'mem': 268435456, 'key_len': 32, 'salt_len': 16},
         # 3: argon2id (RFC 9106) with at least the cost of every previous
         # profile: the 8 passes of profile 1 and twice the memory of profile 2
         # (8 passes, 512 MiB: fits in machines with 1 GiB of memory).
-        3: dict(algo='argon2id', ops=8, mem=536870912, key_len=32, salt_len=16),
+        3: {'algo': 'argon2id', 'ops': 8, 'mem': 536870912, 'key_len': 32, 'salt_len': 16},
     }, default=3)
 
     # Limits used when only the algorithm is given (as before the profiles)
