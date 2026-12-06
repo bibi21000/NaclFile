@@ -4,9 +4,9 @@ __author__ = 'bibi21000 aka Sébastien GALLET'
 __email__ = 'bibi21000@gmail.com'
 
 import pyzstd
-from pyzstd import CParameter, DParameter  # noqa F401
 from cofferfile import _open_cls
 from cofferfile.zstd import clean_level_or_option
+from pyzstd import CParameter, DParameter  # noqa F401
 
 from . import APPEND, CHUNK_SIZE, EXCLUSIVE, READ, WRITE  # noqa F401
 from . import NaclFile as _NaclFile
