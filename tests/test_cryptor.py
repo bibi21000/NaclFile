@@ -26,6 +26,7 @@ def test_cryptor(random_path, random_name):
     cryptor = Cryptor(secret_key=key)
     derive = cryptor.derive('test', **FAST)
 
+@pytest.mark.xdist_group('heavy-kdf')
 def test_cryptor_class(random_path, random_name):
     derive = Cryptor.derive('test')
     with pytest.raises(TypeError):
@@ -65,6 +66,7 @@ def test_cryptor_derive_2(random_path, random_name):
     uncrypted = crypt2._decrypt(crypted)
     assert uncrypted == text
 
+@pytest.mark.xdist_group('heavy-kdf')
 def test_cryptor_defaults():
     """The defaults are argon2id with 8 passes and 512 MiB (profile 3)"""
     salt, key = Cryptor.derive('test', salt=SALT)
@@ -73,6 +75,7 @@ def test_cryptor_defaults():
     assert key == argon2id.kdf(SecretBox.KEY_SIZE, b'test', SALT,
         opslimit=8, memlimit=512 * 1024 * 1024)
 
+@pytest.mark.xdist_group('heavy-kdf')
 def test_cryptor_profile_2_is_the_previous_default():
     """profile=2 derives again the keys of the previous release (argon2id MODERATE)"""
     _, key = Cryptor.derive('test', salt=SALT, profile=2)
