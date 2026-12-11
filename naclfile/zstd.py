@@ -4,7 +4,7 @@ __author__ = 'bibi21000 aka Sébastien GALLET'
 __email__ = 'bibi21000@gmail.com'
 
 import pyzstd
-from cofferfile import _open_cls
+from cofferfile import AbortOnErrorMixin, _open_cls
 from cofferfile.zstd import clean_level_or_option
 from pyzstd import CParameter, DParameter  # noqa F401
 
@@ -12,7 +12,9 @@ from . import APPEND, CHUNK_SIZE, EXCLUSIVE, READ, WRITE  # noqa F401
 from . import NaclFile as _NaclFile
 
 
-class NaclFile(pyzstd.ZstdFile):
+class NaclFile(AbortOnErrorMixin, pyzstd.ZstdFile):
+
+    _encrypted_attr = 'nacl_file'
 
     def __init__(self, filename=None, mode='r', fileobj=None,
             level_or_option=None, zstd_dict=None,

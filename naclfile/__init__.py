@@ -80,6 +80,12 @@ class NaclCryptor(Cryptor):
         return importlib.import_module('nacl.secret')
 
     @reify
+    def _imp_nacl_exceptions(cls):
+        """Lazy loader for nacl.exceptions"""
+        import importlib
+        return importlib.import_module('nacl.exceptions')
+
+    @reify
     def _imp_nacl_utils(cls):
         """Lazy loader for nacl.utils"""
         import importlib
@@ -127,7 +133,7 @@ class NaclCryptor(Cryptor):
 
     @classmethod
     def derive(cls, password, salt=None, key_len=None, ops=None, mem=None,
-            algo=None, *, profile=None):
+            algo=None, *, profile=None, normalize=None):
         """Derive a key from password (experimental)
         See https://pynacl.readthedocs.io/en/latest/password_hashing/#key-derivation
 
@@ -140,6 +146,9 @@ class NaclCryptor(Cryptor):
         profile, the limits of the algorithm are used (3 passes / 256 MiB for
         argon2id, 8 passes / 512 MiB for argon2i).
 
+        An empty password is refused. ``normalize`` (``'NFC'``...) applies a
+        Unicode normalization to a ``str`` password, see ``Cryptor.derive``.
+
         The profile and the salt are not stored in the encrypted file: keep
         them with it. Returns ``(salt, key)``.
         """
@@ -148,17 +157,21 @@ class NaclCryptor(Cryptor):
         base = cls.kdf_params(profile)
         if algo is not None and algo != base['algo'] and ops is None and mem is None:
             ops, mem = cls._ALGO_LIMITS[algo]
-        params = cls.kdf_params(profile, key_len=key_len, ops=ops, mem=mem, algo=algo)
+        params = cls.kdf_params(profile, key_len=key_len, ops=ops, mem=mem, algo=algo,
+            normalize=normalize)
         if params['algo'] == 'argon2id':
             kdf_mod = cls._imp_nacl_pwhash_argon2id
         else:
             kdf_mod = cls._imp_nacl_pwhash_argon2i
         if salt is None:
             salt = cls._imp_nacl_utils.random(kdf_mod.SALTBYTES)
-        if isinstance(password, str):
-            password = password.encode()
+        password = cls._password_bytes(password, params.get('normalize'))
         return salt, kdf_mod.kdf(params['key_len'], password, salt,
             opslimit=params['ops'], memlimit=params['mem'])
+
+    def auth_errors(self):
+        # CryptoError: bad MAC. ValueError: chunk too short to hold nonce and MAC.
+        return (self._imp_nacl_exceptions.CryptoError, ValueError)
 
     def _decrypt(self, chunk):
         return self.secret.decrypt(chunk)
