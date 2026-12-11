@@ -27,10 +27,16 @@ class TarFile(AbortOnErrorMixin, SafeExtractionMixin, tarfile.TarFile):
         kwargs.pop('cryptor', None)
         format_version = kwargs.pop('format_version', None)
         allow_legacy = kwargs.pop('allow_legacy', True)
+        atomic = kwargs.pop('atomic', False)
+        verify_append = kwargs.pop('verify_append', True)
+        permissions = kwargs.pop('permissions', None)
+        nofollow = kwargs.pop('nofollow', False)
         self.nacl_file = ZstdNaclFile(name, mode, fileobj=fileobj,
             secret_key=secret_key, level_or_option=level_or_option,
                 zstd_dict=zstd_dict, chunk_size=chunk_size, **kwargs,
-            format_version=format_version, allow_legacy=allow_legacy)
+            format_version=format_version, allow_legacy=allow_legacy,
+            atomic=atomic, verify_append=verify_append,
+            permissions=permissions, nofollow=nofollow)
         try:
             super().__init__(fileobj=self.nacl_file, mode=mode.replace('b', ''), **kwargs)
 

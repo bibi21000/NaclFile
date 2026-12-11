@@ -58,9 +58,15 @@ class NaclFile(AbortOnErrorMixin, pyzstd.ZstdFile):
         format_version = kwargs.pop('format_version', None)
         allow_legacy = kwargs.pop('allow_legacy', True)
         chunk_size = kwargs.pop('chunk_size', CHUNK_SIZE)
+        atomic = kwargs.pop('atomic', False)
+        verify_append = kwargs.pop('verify_append', True)
+        permissions = kwargs.pop('permissions', None)
+        nofollow = kwargs.pop('nofollow', False)
         self.nacl_file = _NaclFile(filename, mode, fileobj=fileobj,
             secret_key=secret_key, chunk_size=chunk_size, **kwargs,
-            format_version=format_version, allow_legacy=allow_legacy)
+            format_version=format_version, allow_legacy=allow_legacy,
+            atomic=atomic, verify_append=verify_append,
+            permissions=permissions, nofollow=nofollow)
         try:
             super().__init__(self.nacl_file, zstd_dict=zstd_dict,
                 level_or_option=clean_level_or_option(level_or_option, mode=mode), mode=mode, **kwargs)
