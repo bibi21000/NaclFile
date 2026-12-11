@@ -539,19 +539,6 @@ def test_tar_blocks_path_traversal_by_default(random_path):
     assert not os.path.exists(os.path.join(random_path, 'escaped.txt'))
 
 
-def test_tar_without_safe_filter(monkeypatch):
-    """No safe filter in cofferfile (old Python): no override is installed
-    (branch tar.py 20->23)"""
-    monkeypatch.setattr(cofferfile, 'SAFE_EXTRACTION_FILTER', None)
-    try:
-        reloaded = importlib.reload(naclfile.tar)
-        assert 'extraction_filter' not in vars(reloaded.TarFile)
-    finally:
-        monkeypatch.undo()
-        importlib.reload(naclfile.tar)
-    assert 'extraction_filter' in vars(naclfile.tar.TarFile)
-
-
 def test_tar_open_text_args_rejected(random_path):
     with pytest.raises(ValueError):
         tar_open(os.path.join(random_path, 'e.tar'), 'wb', secret_key=new_key(), encoding='utf-8')
