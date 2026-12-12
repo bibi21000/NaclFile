@@ -107,7 +107,10 @@ frozen profiles would be welcome.
 
 ### 6. Test suite
 
-Full suite: **159 passed** (138 before this audit + 21 added). The new
+Full suite: **159 passed** (138 before this audit + 21 added; the
+remediation pass changed no wrapper code — libsodium already enforces the
+exactly-16-byte salt and floors the costs — and only aligned the tests with
+the engine's F-6 error contract). The new
 `tests/test_audit_edges.py` covers key length/type boundaries, error
 hygiene, no-truncation-on-bad-key, nonce freshness, tamper/wrong-key
 detection (payload and header), `AuthenticationError` ↔ `CryptoError`
@@ -116,16 +119,20 @@ salt property (F-1 immunity proof) and the empty-password refusal.
 
 ### 7. Prioritized recommendations
 
-1. **N-1** — document the 512 MiB default KDF cost for integrators.
-2. **F-5** — default new files to 0600 (engine change, benefits all).
-3. **F-6/F-8** — error-message and parameter-validation cleanups.
-4. **F-3** — plan the `allow_legacy=False` default after a rewrite pass.
+After the remediation pass, the remaining items in priority order:
+
+1. **N-1** — surface the 512 MiB default KDF cost in the README for
+   integrators (it is documented in [UPGRADING.md](UPGRADING.md) and in the
+   table above).
+2. **F-3** — plan the `allow_legacy=False` default after a rewrite pass
+   (engine; F-5/F-6/F-8 are fixed in the engine).
 
 ### 8. Report history
 
 | Version | Date | Auditor | Changes |
 |---|---|---|---|
 | 1.0 | 2026-12-12 | Vibe Code (`zai-glm-5-3-flash-vibe-free`, Mistral AI) | Initial full audit; 9 findings; 21 boundary tests added (`tests/test_audit_edges.py`) |
+| 1.0 (updated in place) | 2026-12-12 | Vibe Code (`zai-glm-5-3-flash-vibe-free`, Mistral AI) | Remediation pass: no wrapper code change needed (libsodium-enforced exactly-16-byte salt and cost floors, F-1/F-2 immunity); wrapper tests aligned with the engine's F-6 error contract |
 
 ---
 *End of report v1.0.*

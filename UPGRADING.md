@@ -31,6 +31,11 @@ Three independent things are versioned:
 * **2026-12 audit** — no code change; the audit documented the 512 MiB cost of
   the default profile (N-1) and the legacy-only status of the argon2i profile
   (N-2), both pinned by tests.
+* **2026-12 hardening (implemented in the engine)** — new files are created
+  private (0600) by default and invalid parameters raise earlier with
+  actionable errors, and the engine's `derive()` validates its salts and
+  floors the scrypt costs. NaclFile keeps its backend-enforced
+  exactly-16-byte salt (F-1 immunity) and cost floors.
 
 ## Keys derived from a password
 
@@ -64,10 +69,11 @@ In short: `info.has_legacy` tells you a file must be rewritten; once every
 file is rewritten, refuse the legacy format with
 `naclfile.open(path, "rb", secret_key=key, allow_legacy=False)`.
 
-The hardening planned at the engine level (files defaulting to mode 0600,
-`allow_legacy=False` becoming the default, `derive()` validating its inputs)
-applies to this wrapper too: see the *Planned hardening* section of the
-engine's [UPGRADING.md](https://github.com/bibi21000/CofferFile/blob/main/UPGRADING.md).
+The engine-level hardening is implemented (files default to mode 0600,
+`derive()` validates its salts and floors the scrypt costs) and applies to
+this wrapper too. Still planned: `allow_legacy=False` becoming the default
+for reads — see the *Planned hardening* section of the engine's
+[UPGRADING.md](https://github.com/bibi21000/CofferFile/blob/main/UPGRADING.md).
 
 ## For maintainers
 
