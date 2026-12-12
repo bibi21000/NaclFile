@@ -27,7 +27,7 @@ Findings of the engine are referenced here by their IDs (`F-n` for report v1.0,
 | **Auditor** | OpenAI — ChatGPT |
 | **Agent / model version** | GPT-6 |
 | **Repository** | https://github.com/bibi21000/NaclFile |
-| **Reviewed baseline** | 2c6c765a56bedc7e6fef717b2fb0c03482c88e0e (main, before this audit's test-only commit) |
+| **Reviewed baseline** | 2c5d4173c789e5e16fef717b2fb0c03482c88e0e (main, before this audit's test-only commit) |
 | **Scope** | Public source files, packaging metadata, existing AUDITS.md and boundary/security tests; cross-project engine interactions where applicable |
 | **Method** | Static source review and review of existing audit evidence/tests; no local execution, fuzzing, dependency advisory scan, full clone or release artifact verification in this pass |
 | **Test status** | A new hostile chunk-length boundary test was committed in this audit; execution has not been verified |
