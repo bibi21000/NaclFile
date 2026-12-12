@@ -144,3 +144,24 @@ def test_derive_accepts_salts_below_the_profile_length_characterization():
     tiny = NaclCryptor.derive("pw", salt=b"x" * 16, **FAST)
     full = NaclCryptor.derive("pw", salt=b"0" * 16, **FAST)
     assert tiny[1] != full[1]
+
+
+def test_default_kdf_profile_is_pinned():
+    """N-1 characterization: the default profile is argon2id with 8 passes
+    and 512 MiB of memory. Pin it so the default cost can not change
+    silently (update this test and the docs if the default is ever moved)."""
+    assert NaclCryptor.KDF_PROFILES.default == 3
+    params = NaclCryptor.KDF_PROFILES.params()
+    assert params["algo"] == "argon2id"
+    assert params["ops"] == 8
+    assert params["mem"] == 512 * 1024 * 1024
+
+
+def test_argon2i_profile_is_legacy_only():
+    """N-2 characterization: argon2i (profile 1) is reachable only by an
+    explicit ``profile=1`` request, never by default."""
+    assert NaclCryptor.KDF_PROFILES.params(1)["algo"] == "argon2i"
+    assert [
+        n for n in NaclCryptor.KDF_PROFILES.numbers if n != 1
+        and NaclCryptor.KDF_PROFILES.params(n)["algo"] == "argon2i"
+    ] == []

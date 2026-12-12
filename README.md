@@ -31,6 +31,16 @@ and store it in a safe place (disk, database, ...).
 This key is essential to encrypt and decrypt data.
 Losing this key means losing the data.
 
+## A note on the KDF memory cost
+
+If you derive keys from a password with `NaclCryptor.derive()`, the default
+profile (argon2id) costs **8 passes and 512 MiB of memory per call**. This
+is a strong protection against brute force, but a service that derives a
+key per request (a login endpoint, for instance) becomes a
+memory-amplification target: use `profile=2` (3 passes, 256 MiB) or
+explicit lower `ops`/`mem` limits in such contexts. Profile 1 (argon2i) is
+legacy, kept only to derive the keys of the first releases.
+
 ## "open" your encrypted files like normal files
 
 Text files :

@@ -26,6 +26,9 @@ Sibling reports: [AesFile](https://github.com/bibi21000/AesFile/blob/main/AUDITS
 | **Scope** | `naclfile/` sources (345 LOC: `__init__.py`, `tar.py`, `zstd.py`), packaging metadata, test suite |
 | **Threat model** | An attacker who can modify or provide an encrypted file without knowing the key; a caller who passes hostile or mistyped parameters; resource exhaustion via hostile files |
 
+*Report updated in place on 2026-12-12 after the remediation pass (N-1, N-2):
+no separate report version was issued.*
+
 ### 1. Executive summary
 
 **Verdict: no critical or high vulnerability found.** NaclFile is the
@@ -37,14 +40,18 @@ neutralized here, and cost overrides are floored by libsodium (verified:
 authenticates the chunk header through an embedded, `compare_digest`-checked
 copy (verified). Remaining items are inherited from the engine (legacy
 downgrade, umask permissions) plus one memory-exhaustion caveat on the
-default KDF profile.
+default KDF profile. **Both project-specific findings (N-1, N-2) are now
+addressed by prominent documentation** (package docstring, README,
+`SECURITY.md`) **and pinned by tests**: the profiles are frozen by design
+(never edit one, add a new one), so changing the default cost would break
+the derivations of existing users and is out of scope.
 
 | Severity | Count |
 |---|---|
 | Critical / High | 0 |
-| Medium | 3 (F-3, F-5, and N-1 below) |
+| Medium | 3 (F-3, F-5, and N-1 operational — documented) |
 | Low | 2 (F-6, F-8) |
-| Info | 3 (N-2, F-4, F-9) |
+| Info | 3 (N-2 — documented, F-4, F-9) |
 
 ### 2. Method and environment
 
@@ -86,8 +93,8 @@ public API; full test suite run; `ruff` (clean), `bandit` (clean),
 
 | ID | Severity | Where | Finding |
 |---|---|---|---|
-| N-1 | **Medium** (operational) | `NaclCryptor.derive` (default profile 3) | **The default KDF allocates 512 MiB of memory** (argon2id, 8 passes). Any process that calls `derive()` with attacker-influenced frequency (e.g. a login endpoint deriving a key per attempt) becomes a memory-amplification target: a handful of concurrent requests exhausts a 1–2 GiB host. *Recommendation:* document the cost prominently (`SECURITY.md`/README) so integrators pick a lighter profile for untrusted-frequency contexts. |
-| N-2 | **Info** | profile 1 | **argon2i (profile 1) is retained for backward compatibility.** argon2i is the older trade-time-for-side-channel-resistance variant, superseded by argon2id; it stays reachable only via `profile=1`, which is the right choice — do not delete it (old keys), but do not promote it either. |
+| N-1 | **Medium** (operational) — **Documented** | `NaclCryptor.derive` (default profile 3) | **The default KDF allocates 512 MiB of memory** (argon2id, 8 passes). Any process that calls `derive()` with attacker-influenced frequency (e.g. a login endpoint deriving a key per attempt) becomes a memory-amplification target: a handful of concurrent requests exhausts a 1–2 GiB host. **Addressed:** the cost and the lighter-profile guidance are now stated in the `NaclCryptor` docstring, in a dedicated README section ("A note on the KDF memory cost") and in `SECURITY.md`; the default profile itself is pinned by `tests/test_audit_edges.py::test_default_kdf_profile_is_pinned` so it can not change silently. Changing the default profile would break the derivations of existing users (profiles are frozen by design) and is out of scope. |
+| N-2 | **Info** — **Documented** | profile 1 | **argon2i (profile 1) is retained for backward compatibility.** argon2i is the older trade-time-for-side-channel-resistance variant, superseded by argon2id; it stays reachable only via `profile=1`, which is the right choice — do not delete it (old keys), do not promote it either. **Addressed:** the legacy status is now stated in the `NaclCryptor` docstring, the README and `SECURITY.md`, and pinned by `tests/test_audit_edges.py::test_argon2i_profile_is_legacy_only` (argon2i reachable only through profile 1, never by default). |
 | F-1 | **n/a** | `NaclCryptor.derive` | **Not exposed here**: libsodium refuses any salt whose length is not exactly `SALTBYTES = 16` (verified for 0/15/17 bytes), which matches the profile `salt_len`. This wrapper is immune to the engine's unvalidated-salt finding — worth keeping as a regression test (already added). |
 | F-2 | **n/a** | `NaclCryptor.derive` | Not exposed: libsodium floors the costs (`ops >= 1`, `memlimit >= 8192`) — verified. Overriding down to "weak" remains possible but never *invalid*. |
 | F-3 | **Medium** (residual, confirmed) | engine | **Legacy downgrade via the unauthenticated chunk header** while `allow_legacy=True` (default). Applies to NaclFile files exactly as to the engine. |
@@ -107,25 +114,31 @@ frozen profiles would be welcome.
 
 ### 6. Test suite
 
-Full suite: **159 passed** (138 before this audit + 21 added). The new
+Full suite: **161 passed** (138 before this audit + 23 added).
 `tests/test_audit_edges.py` covers key length/type boundaries, error
 hygiene, no-truncation-on-bad-key, nonce freshness, tamper/wrong-key
 detection (payload and header), `AuthenticationError` ↔ `CryptoError`
 compatibility, KDF floors (ops/memlimit/algo/profile), the exactly-16-byte
-salt property (F-1 immunity proof) and the empty-password refusal.
+salt property (F-1 immunity proof), the empty-password refusal, and two
+new tests pinning the default KDF profile (N-1) and the legacy-only status
+of the argon2i profile (N-2).
 
-### 7. Prioritized recommendations
+### 7. Verification of the remediation pass
 
-1. **N-1** — document the 512 MiB default KDF cost for integrators.
-2. **F-5** — default new files to 0600 (engine change, benefits all).
-3. **F-6/F-8** — error-message and parameter-validation cleanups.
-4. **F-3** — plan the `allow_legacy=False` default after a rewrite pass.
+* `ruff check naclfile/` (the CI lint scope) — clean.
+* Full test suite: **161 passed**.
 
-### 8. Report history
+### 8. Prioritized recommendations
+
+1. **F-5** — default new files to 0600 (engine change, benefits all).
+2. **F-6/F-8** — error-message and parameter-validation cleanups.
+3. **F-3** — plan the `allow_legacy=False` default after a rewrite pass.
+
+### 9. Report history
 
 | Version | Date | Auditor | Changes |
 |---|---|---|---|
-| 1.0 | 2026-12-12 | Vibe Code (`zai-glm-5-3-flash-vibe-free`, Mistral AI) | Initial full audit; 9 findings; 21 boundary tests added (`tests/test_audit_edges.py`) |
+| 1.0 | 2026-12-12 | Vibe Code (`zai-glm-5-3-flash-vibe-free`, Mistral AI) | Initial full audit; 9 findings; 21 boundary tests added (`tests/test_audit_edges.py`). Updated in place the same day after the remediation pass: N-1 and N-2 documented (docstring, README, `SECURITY.md`), default-profile and legacy-argon2i tests added |
 
 ---
 *End of report v1.0.*

@@ -96,6 +96,14 @@ class NaclCryptor(Cryptor):
 
     Suite 0: the header is not authenticated (files written by the previous
     releases, still readable).
+
+    Password-based keys are derived with argon2. The default profile (3:
+    argon2id) costs 8 passes and 512 MiB of memory per ``derive()`` call:
+    integrators who derive keys at attacker-influenced frequency (a login
+    endpoint, for instance) should pick a lighter profile (2: 3 passes,
+    256 MiB) or explicit lower limits. Profile 1 (argon2i) is kept only for
+    backward compatibility with the first releases: do not use it for new
+    keys.
     """
 
     SUITE_VERSION = 1
