@@ -34,7 +34,7 @@ from naclfile import NaclFile, NaclCryptor
 
 CS = 64
 PAYLOAD = bytes(range(200))
-FAST = {"ops": 3, "mem": 8192}   # cheapest accepted KDF cost: the production profiles are slow by design
+FAST = {"ops": 3, "mem": 8192, "allow_weak": True}   # cheapest accepted KDF cost: the production profiles are slow by design
 KEY = os.urandom(32)
 
 
@@ -168,18 +168,16 @@ def test_partial_downgrade_is_refused_by_default(fmt, suite):
         dec(rewrite_headers(enc(), fmt, suite))
 
 
-def test_downgrade_00_must_be_refused_by_default(request):
-    """FINDING v2-C-1 (engine, OPEN, refines F-3): the header is bound by a COPY in the
-    plaintext, which the suite-0 path never checks. Rewriting both header words to 0
-    makes every chunk a 'legacy' chunk: no sequence checks, 58 junk bytes in front of
-    each chunk's data. Expected: refused."""
-    request.applymarker(pytest.mark.xfail(strict=True, reason="v2-C-1: suite-0 downgrade accepted"))
+def test_downgrade_00_must_be_refused_by_default():
+    """FINDING v2-C-1 (engine, FIXED, refines F-3): the header is bound by a COPY in the
+    plaintext, which the suite-0 path used not to check. Rewriting both header words to 0
+    made every chunk a 'legacy' chunk. Expected, and now true: refused."""
     with pytest.raises(CofferError):
         dec(rewrite_headers(enc(), 0, 0))
 
 
-def test_forged_removal_after_downgrade_must_not_be_accepted(request):
-    request.applymarker(pytest.mark.xfail(strict=True, reason="v2-C-1: truncation after downgrade"))
+def test_forged_removal_after_downgrade_must_not_be_accepted():
+    """v2-C-1 (FIXED), impact version: drop a data chunk and the end marker."""
     c = chunks(rewrite_headers(enc(), 0, 0))
     with pytest.raises(CofferError):
         dec(b"".join(c[:1] + c[2:-1]))  # no chunk 1, no end marker
@@ -336,8 +334,7 @@ def test_tar_extraction_refuses_path_traversal(tmp_path):
 
 # --------------------------------------------- reachability of the DoS cap
 
-def test_max_chunk_size_must_be_reachable_from_the_public_class(request):
-    request.applymarker(pytest.mark.xfail(strict=True, reason="v2-C-2: not exposed", raises=TypeError))
+def test_max_chunk_size_must_be_reachable_from_the_public_class():
     with NaclFile(fileobj=Keep(enc()), mode="rb", secret_key=KEY, max_chunk_size=1024) as f:
         assert f.read() == PAYLOAD
 
@@ -382,11 +379,21 @@ def test_derive_key_len_must_be_32_characterization():
         NaclCryptor(secret_key=key)
 
 
-def test_derive_cost_floor_is_libsodiums_only_characterization():
-    """v2-C-3 (Low): the only floor is libsodium's (argon2id: 8 KiB, 1 pass)."""
-    assert NaclCryptor.derive("pw", algo="argon2id", ops=1, mem=8192)[1]
-    with pytest.raises(ValueError):
-        NaclCryptor.derive("pw", algo="argon2id", ops=1, mem=8191)
+def test_derive_cost_floor_is_the_weakest_frozen_profile():
+    """FINDING v2-C-3 (FIXED): libsodium's own floor was the only one (argon2id: 8 KiB,
+    1 pass). ``ops`` and ``mem`` are now floored at the weakest frozen profile
+    (3 passes, 256 MiB); ``allow_weak=True`` lifts it on purpose."""
+    assert NaclCryptor.kdf_floors() == {"ops": 3, "mem": 268435456}
+    with pytest.raises(ValueError, match="ops=1 "):
+        NaclCryptor.derive("pw", algo="argon2id", ops=1, mem=8192)
+    with pytest.raises(ValueError, match="mem=8192 "):
+        NaclCryptor.derive("pw", algo="argon2id", ops=3, mem=8192)
+    with pytest.raises(ValueError, match="allow_weak"):
+        NaclCryptor.derive("pw", ops=2, mem=268435456)
+    NaclCryptor._check_kdf_floors(ops=3, mem=268435456)                # at the floor: accepted
+    assert NaclCryptor.derive("pw", algo="argon2id", ops=1, mem=8192, allow_weak=True)[1]
+    with pytest.raises(ValueError):                  # allow_weak does not turn off libsodium
+        NaclCryptor.derive("pw", algo="argon2id", ops=1, mem=8191, allow_weak=True)
 
 
 def test_unknown_algo_is_refused():

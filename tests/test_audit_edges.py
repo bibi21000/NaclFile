@@ -12,7 +12,7 @@ from nacl.pwhash import argon2id
 from naclfile import NaclCryptor, NaclFile
 
 KEY = os.urandom(32)
-FAST = {"ops": argon2id.OPSLIMIT_INTERACTIVE, "mem": argon2id.MEMLIMIT_INTERACTIVE}
+FAST = {"ops": argon2id.OPSLIMIT_INTERACTIVE, "mem": argon2id.MEMLIMIT_INTERACTIVE, "allow_weak": True}
 
 
 def write_file(path, data=b"0123456789abcdef", secret_key=None, **kwargs):

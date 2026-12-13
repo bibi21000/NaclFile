@@ -15,33 +15,50 @@ Three independent things are versioned:
 | cipher suite (algorithm, nonce layout, header authentication) | header word 2 of every chunk | `NaclCryptor.SUITE_VERSION` (1) | all versions |
 | key derivation profile | **nowhere** - your application keeps it | strongest profile (3) | all profiles, `derive(profile=n)` |
 
-## What changed in recent releases
+## What changed
+
+### In 2.0 (coming from 1.0.x)
+
+2.0 is a major release: the files it writes use cipher suite 1 and **can not be
+read by 1.0.x** (`UnsupportedVersionError`), while 2.0 reads every file written
+by 1.0.x. Keys derived from a password are unchanged (same default profile, same
+frozen profiles). Upgrade the programs which read the files first, together with
+`cofferfile` (this package requires `cofferfile>=2.0.0,<3`).
 
 * **Suite 1 (header authentication)** — SecretBox has no associated data, so a
   copy of the 32-byte chunk header is put at the start of the encrypted data,
   where the Poly1305 tag authenticates it (cost: 32 bytes per chunk). A
   modified header fails the authentication and raises `AuthenticationError`.
-  Files of the previous releases (suite 0) are still readable; rewrite them to
+  Files written by 1.0.x (suite 0) are still readable; rewrite them to
   get the protection.
-* **KDF** — the default profile is 3 (argon2id, 8 passes, 512 MiB); the same
-  password and salt give a different key than with the previous default. Note
-  the memory cost of `derive()` (512 MiB per call): pick profile 2 or explicit
-  lower limits for untrusted-frequency contexts (see the README and
-  [SECURITY.md](SECURITY.md)).
 * **2026-12 audit** — no code change; the audit documented the 512 MiB cost of
   the default profile (N-1) and the legacy-only status of the argon2i profile
   (N-2), both pinned by tests.
 * **2026-12 hardening (implemented in the engine)** — new files are created
   private (0600) by default and invalid parameters raise earlier with
   actionable errors, and the engine's `derive()` validates its salts and
-  floors the scrypt costs. NaclFile keeps its backend-enforced
-  exactly-16-byte salt (F-1 immunity) and cost floors.
+  floors the KDF costs. NaclFile keeps its backend-enforced
+  exactly-16-byte salt (F-1 immunity); explicit `ops` and `mem` are now refused below the
+  weakest frozen profile (3 passes, 256 MiB; finding v2-C-3) unless `allow_weak=True` (same key).
+* **Downgrade guard (finding v2-C-1)** — a suite 1 chunk whose format and suite words were both rewritten to 0 used to be accepted as a legacy chunk, without any check of the sequence. It is now refused (`AuthenticationError`). Nothing which is written changes. Needs the 2.0 `cofferfile` (`Cryptor._refuse_header_copy`).
+* **`max_chunk_size`** (finding v2-C-2) — new option of `open()`, of the class and of the `zstd` and
+  `tar` layers: the biggest encrypted chunk a reader accepts (default 64 MiB). Lower it for files you do
+  not trust. The `atomic=True` temporary name (v2-C-5), the entry point check (F-13) and the
+  `UnpatchedTarfileWarning` (v2-C-12) come from the engine: see its UPGRADING.md and [SECURITY.md](SECURITY.md).
+
+### In 1.0 (coming from an older release)
+
+* **KDF** — since 1.0, the default profile is 3 (argon2id, 8 passes, 512 MiB); the same
+  password and salt give a different key than with the previous default. Note
+  the memory cost of `derive()` (512 MiB per call): pick profile 2 or explicit
+  lower limits for untrusted-frequency contexts (see the README and
+  [SECURITY.md](SECURITY.md)).
 
 ## Keys derived from a password
 
 The salt and the profile are not stored in the encrypted file: keep them with
-your data. libsodium enforces an exactly-16-byte salt and floors the cost
-parameters; explicit `ops`, `mem` and `algo` override the profile.
+your data. libsodium enforces an exactly-16-byte salt and its own cost floors;
+the project refuses `ops` below 3 and `mem` below 256 MiB (`allow_weak=True` to accept them); explicit `ops`, `mem` and `algo` override the profile.
 
 | profile | parameters | notes |
 |---------|-----------|-------|
@@ -65,14 +82,16 @@ save(salt=salt, profile=naclfile.NaclCryptor.KDF_PROFILES.default)
 Read the full recipes (finding the old files with
 `cofferfile.read_format_info`, streaming rewrite, deployment order) in the
 engine's [UPGRADING.md](https://github.com/bibi21000/CofferFile/blob/main/UPGRADING.md).
-In short: `info.has_legacy` tells you a file must be rewritten; once every
+In short: a file must be rewritten when `info.has_legacy` is true (format 0
+chunks) or `0 in info.suite_versions` (written by 1.0.x: its headers are not
+authenticated; `info.is_current` only looks at the chunk format). Once every
 file is rewritten, refuse the legacy format with
 `naclfile.open(path, "rb", secret_key=key, allow_legacy=False)`.
 
 The engine-level hardening is implemented (files default to mode 0600,
-`derive()` validates its salts and floors the scrypt costs) and applies to
+`derive()` validates its salts and floors the KDF costs) and applies to
 this wrapper too. Still planned: `allow_legacy=False` becoming the default
-for reads — see the *Planned hardening* section of the engine's
+for reads — see the *Hardening from the security audits* section of the engine's
 [UPGRADING.md](https://github.com/bibi21000/CofferFile/blob/main/UPGRADING.md).
 
 ## For maintainers

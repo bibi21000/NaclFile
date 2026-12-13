@@ -21,8 +21,8 @@ from naclfile import NaclCryptor, NaclFile, open as nacl_open
 from naclfile.tar import TarFile, open as tar_open
 from naclfile.zstd import NaclFile as ZstdNaclFile, open as zstd_open
 
-FAST = dict(ops=argon2id.OPSLIMIT_INTERACTIVE, mem=argon2id.MEMLIMIT_INTERACTIVE)
-FAST_I = dict(ops=argon2i.OPSLIMIT_INTERACTIVE, mem=argon2i.MEMLIMIT_INTERACTIVE)
+FAST = dict(ops=argon2id.OPSLIMIT_INTERACTIVE, mem=argon2id.MEMLIMIT_INTERACTIVE, allow_weak=True)
+FAST_I = dict(ops=argon2i.OPSLIMIT_INTERACTIVE, mem=argon2i.MEMLIMIT_INTERACTIVE, allow_weak=True)
 SALT = bytes(range(16))
 
 
@@ -193,7 +193,7 @@ def test_derive_algo_limits_when_only_algo_given(monkeypatch):
     # Same algo as the profile: the profile's own limits stay
     NaclCryptor.derive('pwd', salt=SALT, algo='argon2id')
     # An explicit cost wins over the algorithm limits
-    NaclCryptor.derive('pwd', salt=SALT, algo='argon2i', ops=2, mem=64 * 1024 * 1024)
+    NaclCryptor.derive('pwd', salt=SALT, algo='argon2i', ops=2, mem=64 * 1024 * 1024, allow_weak=True)
 
     assert calls == [
         ('argon2i', 32, b'pwd', SALT, 8, 536870912),

@@ -8,7 +8,7 @@ from cofferfile import AbortOnErrorMixin, _open_cls
 from cofferfile.zstd import clean_level_or_option
 from pyzstd import CParameter, DParameter  # noqa F401
 
-from . import APPEND, CHUNK_SIZE, EXCLUSIVE, READ, WRITE  # noqa F401
+from . import APPEND, CHUNK_SIZE, EXCLUSIVE, MAX_CHUNK_SIZE, READ, WRITE  # noqa F401
 from . import NaclFile as _NaclFile
 
 
@@ -57,6 +57,7 @@ class NaclFile(AbortOnErrorMixin, pyzstd.ZstdFile):
         kwargs.pop('cryptor', None)
         format_version = kwargs.pop('format_version', None)
         allow_legacy = kwargs.pop('allow_legacy', True)
+        max_chunk_size = kwargs.pop('max_chunk_size', MAX_CHUNK_SIZE)
         chunk_size = kwargs.pop('chunk_size', CHUNK_SIZE)
         atomic = kwargs.pop('atomic', False)
         verify_append = kwargs.pop('verify_append', True)
@@ -64,7 +65,7 @@ class NaclFile(AbortOnErrorMixin, pyzstd.ZstdFile):
         nofollow = kwargs.pop('nofollow', False)
         self.nacl_file = _NaclFile(filename, mode, fileobj=fileobj,
             secret_key=secret_key, chunk_size=chunk_size, **kwargs,
-            format_version=format_version, allow_legacy=allow_legacy,
+            format_version=format_version, allow_legacy=allow_legacy, max_chunk_size=max_chunk_size,
             atomic=atomic, verify_append=verify_append,
             permissions=permissions, nofollow=nofollow)
         try:

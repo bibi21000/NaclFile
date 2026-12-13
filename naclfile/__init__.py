@@ -14,6 +14,7 @@ from cofferfile import (  # noqa F401
     APPEND,
     CHUNK_SIZE,
     EXCLUSIVE,
+    MAX_CHUNK_SIZE,
     READ,
     WRITE,
     WRITE_BUFFER_SIZE,
@@ -36,6 +37,7 @@ class NaclFile(EncryptFile):
             chunk_size=CHUNK_SIZE, write_buffer_size=WRITE_BUFFER_SIZE,
             secret_key=None, format_version=None, allow_legacy=True,
             atomic=False, verify_append=True, permissions=None, nofollow=False,
+            max_chunk_size=MAX_CHUNK_SIZE,
         ):
         """Constructor for the NaclFile class.
 
@@ -70,6 +72,12 @@ class NaclFile(EncryptFile):
         before appending, mode of the created file, and refusal of symbolic
         links.
 
+        ``max_chunk_size`` (reading) is the biggest encrypted chunk accepted, 64 MiB by
+        default. A reader allocates a chunk *before* it can authenticate it: lower it
+        (for example ``max_chunk_size=1024 * 1024``) when you open files you do not
+        trust and know the ``chunk_size`` they were written with. A file written with a
+        bigger ``chunk_size`` is then refused.
+
         A chunk which fails authentication (wrong key, modified data or
         header) raises :class:`AuthenticationError`.
         """
@@ -78,7 +86,8 @@ class NaclFile(EncryptFile):
             cryptor='nacl', secret_key=secret_key,
             format_version=format_version, allow_legacy=allow_legacy,
             atomic=atomic, verify_append=verify_append,
-            permissions=permissions, nofollow=nofollow)
+            permissions=permissions, nofollow=nofollow,
+            max_chunk_size=max_chunk_size)
 
     def __repr__(self):
         s = repr(self.myfileobj)
@@ -149,8 +158,10 @@ class NaclCryptor(Cryptor):
             raise ValueError(f"Invalid secret_key: {secret_key!r}")
         self.secret = self._imp_nacl_secret.SecretBox(secret_key)
 
+    KDF_FLOOR_KEYS = ('ops', 'mem')
+
     KDF_PROFILES = KdfProfiles({
-        # Frozen profiles: never edit one, add a new one (see docs/UPGRADING.md).
+        # Frozen profiles: never edit one, add a new one (see UPGRADING.md).
         # The values are literals on purpose: libsodium constants may change.
         # 1: first releases, argon2i SENSITIVE (8 passes, 512 MiB).
         1: {'algo': 'argon2i', 'ops': 8, 'mem': 536870912, 'key_len': 32, 'salt_len': 16},
@@ -167,7 +178,7 @@ class NaclCryptor(Cryptor):
 
     @classmethod
     def derive(cls, password, salt=None, key_len=None, ops=None, mem=None,
-            algo=None, *, profile=None, normalize=None):
+            algo=None, *, profile=None, normalize=None, allow_weak=False):
         """Derive a key from password (experimental)
         See https://pynacl.readthedocs.io/en/latest/password_hashing/#key-derivation
 
@@ -176,7 +187,8 @@ class NaclCryptor(Cryptor):
         ``profile=2`` derives again the key of the previous release (argon2id
         MODERATE) and ``profile=1`` the one of the first releases (argon2i).
         Explicit ``key_len``, ``ops``, ``mem`` and ``algo`` override the
-        profile. When only ``algo`` is given and is not the one of the
+        profile; ``ops`` and ``mem`` are refused below the weakest frozen profile
+        (3 passes, 256 MiB, see ``kdf_floors()``) unless ``allow_weak=True``. When only ``algo`` is given and is not the one of the
         profile, the limits of the algorithm are used (3 passes / 256 MiB for
         argon2id, 8 passes / 512 MiB for argon2i).
 
@@ -188,6 +200,7 @@ class NaclCryptor(Cryptor):
         """
         if algo is not None and algo not in cls._ALGO_LIMITS:
             raise ValueError(f"Invalid algo: {algo!r} (argon2id or argon2i)")
+        cls._check_kdf_floors(allow_weak, ops=ops, mem=mem)
         base = cls.kdf_params(profile)
         if algo is not None and algo != base['algo'] and ops is None and mem is None:
             ops, mem = cls._ALGO_LIMITS[algo]
@@ -213,8 +226,11 @@ class NaclCryptor(Cryptor):
     def _encrypt(self, chunk):
         return self.secret.encrypt(chunk)
 
-    # Suite 0: no header in the data
-    _decrypt_suite_0 = _decrypt
+    def _decrypt_suite_0(self, chunk):
+        # Suite 0: no header in the data. A suite-1 chunk whose header words were
+        # rewritten to 0 would come out here with the copy of its header in front
+        # of the data (finding v2-C-1): refuse it.
+        return self._refuse_header_copy(self._decrypt(chunk))
 
     def _encrypt_aad(self, chunk, aad):
         return self.secret.encrypt(aad + chunk)
@@ -230,7 +246,8 @@ class NaclCryptor(Cryptor):
 def open(filename, mode="rb", secret_key=None,
          encoding=None, errors=None, newline=None,
          chunk_size=CHUNK_SIZE, format_version=None, allow_legacy=True,
-         atomic=False, verify_append=True, permissions=None, nofollow=False):
+         atomic=False, verify_append=True, permissions=None, nofollow=False,
+         max_chunk_size=MAX_CHUNK_SIZE):
     """Open an Nacl file in binary or text mode.
 
     The filename argument can be an actual filename (a str or bytes object), or
@@ -256,6 +273,10 @@ def open(filename, mode="rb", secret_key=None,
 
     ``atomic``, ``verify_append``, ``permissions`` and ``nofollow`` are
     described in :class:`cofferfile.EncryptFile`.
+
+    ``max_chunk_size`` is the biggest encrypted chunk a reader accepts (default 64 MiB,
+    see :class:`cofferfile.Cryptor`): lower it to bound the memory used before a
+    chunk is authenticated.
     """
     return _open_t(filename, mode=mode,
          encoding=encoding, errors=errors, newline=newline,
@@ -263,4 +284,5 @@ def open(filename, mode="rb", secret_key=None,
          cryptor='nacl', secret_key=secret_key,
          format_version=format_version, allow_legacy=allow_legacy,
          atomic=atomic, verify_append=verify_append,
-         permissions=permissions, nofollow=nofollow)
+         permissions=permissions, nofollow=nofollow,
+         max_chunk_size=max_chunk_size)

@@ -16,8 +16,8 @@ import pytest
 # The default of Cryptor.derive is argon2id, 8 passes, 512 MiB per call. Run in parallel (xdist)
 # it can exhaust the memory of a CI runner. Only test_cryptor_class and
 # test_cryptor_defaults keep the defaults (to cover them), the others use light parameters.
-FAST = dict(ops=argon2id.OPSLIMIT_INTERACTIVE, mem=argon2id.MEMLIMIT_INTERACTIVE)
-FAST_I = dict(ops=argon2i.OPSLIMIT_INTERACTIVE, mem=argon2i.MEMLIMIT_INTERACTIVE)
+FAST = dict(ops=argon2id.OPSLIMIT_INTERACTIVE, mem=argon2id.MEMLIMIT_INTERACTIVE, allow_weak=True)
+FAST_I = dict(ops=argon2i.OPSLIMIT_INTERACTIVE, mem=argon2i.MEMLIMIT_INTERACTIVE, allow_weak=True)
 SALT = bytes(range(16))
 
 
