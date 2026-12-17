@@ -206,12 +206,23 @@ class NaclCryptor(Cryptor):
             ops, mem = cls._ALGO_LIMITS[algo]
         params = cls.kdf_params(profile, key_len=key_len, ops=ops, mem=mem, algo=algo,
             normalize=normalize)
+        # SecretBox only accepts 32-byte keys. Reject incompatible overrides
+        # before doing the expensive Argon2 derivation.
+        secretbox_key_size = cls._imp_nacl_secret.SecretBox.KEY_SIZE
+        if params['key_len'] != secretbox_key_size:
+            raise ValueError(
+                f"Invalid key_len: {params['key_len']!r} "
+                f"(NaCl SecretBox requires {secretbox_key_size} bytes)")
         if params['algo'] == 'argon2id':
             kdf_mod = cls._imp_nacl_pwhash_argon2id
         else:
             kdf_mod = cls._imp_nacl_pwhash_argon2i
-        if salt is None:
-            salt = cls._imp_nacl_utils.random(kdf_mod.SALTBYTES)
+        # Match the shared CofferFile bytes-like salt contract, then enforce
+        # libsodium's stricter, exact 16-byte Argon2 salt requirement.
+        salt = cls._derive_salt(salt, params)
+        if len(salt) != kdf_mod.SALTBYTES:
+            raise ValueError(
+                f"Invalid salt length: expected {kdf_mod.SALTBYTES} bytes, got {len(salt)}")
         password = cls._password_bytes(password, params.get('normalize'))
         return salt, kdf_mod.kdf(params['key_len'], password, salt,
             opslimit=params['ops'], memlimit=params['mem'])
@@ -258,7 +269,7 @@ def open(filename, mode="rb", secret_key=None,
     "rb".
 
     For binary mode, this function is equivalent to the NaclFile constructor:
-    FernetFile(filename, mode, secret_key). In this case, the encoding, errors
+    NaclFile(filename, mode, secret_key). In this case, the encoding, errors
     and newline arguments must not be provided.
 
     For text mode, a NaclFile object is created, and wrapped in an

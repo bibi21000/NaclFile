@@ -137,10 +137,11 @@ def test_derive_password_and_salt_change_key():
 
 
 def test_derive_key_len():
-    _, key = NaclCryptor.derive('pwd', salt=SALT, key_len=16, **FAST)
-    assert len(key) == 16
-    _, key = NaclCryptor.derive('pwd', salt=SALT, key_len=64, **FAST)
-    assert len(key) == 64
+    _, key = NaclCryptor.derive('pwd', salt=SALT, key_len=32, **FAST)
+    assert len(key) == 32
+    for key_len in (16, 64):
+        with pytest.raises(ValueError, match="key_len"):
+            NaclCryptor.derive('pwd', salt=SALT, key_len=key_len, **FAST)
 
 
 def test_derive_key_is_usable():

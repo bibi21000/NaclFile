@@ -361,22 +361,24 @@ def test_derive_rejects_salts_that_are_not_exactly_16_bytes():
             NaclCryptor.derive("pw", salt=os.urandom(n), **FAST)
 
 
-def test_derive_salt_types_differ_from_the_engine_characterization():
-    """v2-N-1 (Info): NaclCryptor.derive does not use the engine's _derive_salt, so a
-    bytearray / memoryview salt (accepted by the other wrappers) is a TypeError."""
+def test_derive_salt_types_match_the_engine_contract():
+    """NACL-4-05 (FIXED): mutable bytes-like salts are normalized to bytes."""
     for salt in (bytearray(16), memoryview(bytes(16))):
-        with pytest.raises(TypeError):
-            NaclCryptor.derive("pw", salt=salt, **FAST)
+        normalized, key = NaclCryptor.derive("pw", salt=salt, **FAST)
+        assert normalized == bytes(16)
+        assert isinstance(normalized, bytes)
+        assert len(key) == 32
     with pytest.raises(TypeError):
         NaclCryptor.derive("pw", salt="x" * 16, **FAST)
 
 
-def test_derive_key_len_must_be_32_characterization():
-    """v2-N-2 (Info): derive(key_len=16) returns a key SecretBox then refuses."""
-    _salt, key = NaclCryptor.derive("pw", key_len=16, **FAST)
-    assert len(key) == 16
-    with pytest.raises(ValueError):
-        NaclCryptor(secret_key=key)
+def test_derive_key_len_must_be_32():
+    """NACL-4-01 (FIXED): only SecretBox's 32-byte key length is supported."""
+    _salt, key = NaclCryptor.derive("pw", key_len=32, **FAST)
+    assert len(key) == 32
+    for key_len in (16, 31, 33, 64):
+        with pytest.raises(ValueError, match="key_len"):
+            NaclCryptor.derive("pw", key_len=key_len, **FAST)
 
 
 def test_derive_cost_floor_is_the_weakest_frozen_profile():
