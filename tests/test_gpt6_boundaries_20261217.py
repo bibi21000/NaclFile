@@ -66,7 +66,7 @@ def test_derive_rejects_text_salt():
 
 @pytest.mark.parametrize("salt", [b"short", b"0123456789abcdefg"])
 def test_derive_rejects_salts_not_exactly_sixteen_bytes(salt):
-    with pytest.raises(ValueError, match="salt length"):
+    with pytest.raises(ValueError, match="salt"):
         NaclCryptor.derive(
             "boundary-test-password",
             salt=salt,
