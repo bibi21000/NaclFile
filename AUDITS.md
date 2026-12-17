@@ -1,3 +1,203 @@
+## Report v4.0 — 2026-12-17
+
+| Field | Value |
+|---|---|
+| **Report version** | 4.0 — independent security and robustness reassessment |
+| **Date** | 2026-12-17 |
+| **Auditor** | OpenAI — ChatGPT |
+| **Agent / model version** | GPT-6 |
+| **Repository** | https://github.com/bibi21000/NaclFile |
+| **Reviewed baseline** | `984e06e6bac5e44ae29d987ddd1d786d0e314960` (`main`, 2026-12-17) |
+| **Related engine baseline** | CofferFile `f98f9713c552f8e79e39da3507688549986db9b6` (`main`, 2026-12-17) |
+| **Package version** | `naclfile 2.0.0`; dependency constraint `cofferfile>=2.0.0,<3` |
+| **Scope** | NaCl cryptor, public file API, KDF integration, TAR/Zstandard wrappers, packaging, security policy, tests, CI and release workflows |
+| **Method** | Repository-wide source and configuration review; comparison with the current CofferFile engine and its format/security documentation; review of existing regression tests and recorded CI checks; one new KDF boundary regression test added |
+| **Execution limitations** | No local clone or local test execution, no live fuzzing campaign, no PyPI artifact download/reproducibility comparison, and no independent cryptographic implementation review |
+
+### 1. Executive summary
+
+**Overall assessment: no newly established critical or high-severity vulnerability in the reviewed source.** The current NaclFile 2.0 implementation benefits from the engine's suite-1 header authentication, sequence/integrity checks, bounded chunk reader, private file creation defaults, append verification and safer archive extraction integration. The previous report's major downgrade concern for a suite-1 chunk relabelled as suite 0 is addressed by the engine's header-copy refusal path and is covered by existing tests.
+
+The most concrete wrapper-specific defect still visible in the current source is the KDF output-length contract: `NaclCryptor.derive()` accepts caller-supplied `key_len` values other than 32 and can return a byte string that cannot be used to construct the project's `SecretBox`. This is a low-severity API correctness/robustness issue, not a break of SecretBox authentication. A strict expected-failure regression test was added to make the current behaviour visible and to turn green automatically once the validation is fixed (the xfail marker must then be removed).
+
+The main residual operational risks are already documented by the project: the default Argon2id profile allocates 512 MiB per derivation; a reader may allocate up to its configured unauthenticated chunk ceiling (64 MiB by default); legacy suite-0 files retain weaker header protection until rewritten; and a stream is not cryptographically bound to an application-level file identity. Applications processing untrusted inputs must apply concurrency, size, strict-format and end-of-stream verification controls.
+
+### 2. Findings summary
+
+| ID | Severity | Status | Area | Summary |
+|---|---|---|---|---|
+| NACL-4-01 | **Low** | Open | `NaclCryptor.derive()` | Arbitrary `key_len` can return a key that SecretBox cannot use |
+| NACL-4-02 | **Low (operational)** | Documented residual | KDF | Default Argon2id derivation consumes 512 MiB per call |
+| NACL-4-03 | **Low (operational)** | Documented residual | Reader/resource limits | Up to 64 MiB may be allocated for one unauthenticated chunk by default |
+| NACL-4-04 | **Low (supply-chain/CI)** | Improvement recommended | CI | Engine source is installed from a moving Git branch in CircleCI; dependency audit is explicitly non-blocking |
+| NACL-4-05 | **Info** | Open | KDF API consistency | Salt buffer types differ from the engine's broader bytes-like input convention |
+| NACL-4-06 | **Info** | Open | Documentation | Binary-mode `open()` docstring still names `FernetFile` instead of `NaclFile` |
+
+No new critical or high issue is asserted. The operational items are not presented as undisclosed vulnerabilities: they are documented design constraints which must be handled by applications.
+
+### 3. Detailed findings
+
+#### NACL-4-01 — Low — `derive(key_len=...)` can produce a key unusable by SecretBox
+
+**Affected code:** `naclfile/__init__.py`, `NaclCryptor.derive()`.
+
+The public derivation method forwards the caller's `key_len` into the selected PyNaCl Argon2 KDF. The method does not enforce the only key size accepted by this wrapper's `nacl.secret.SecretBox` (32 bytes). Consequently, values such as 31 or 33 can be derived successfully, returned to the caller, and then rejected when passed to `NaclCryptor` / `NaclFile`.
+
+This is a surprising and avoidable failure at the public API boundary. It can also waste the substantial KDF work before the unusable result is rejected.
+
+**Impact:** application errors and wasted CPU/memory; no evidence that this bypasses SecretBox authentication or weakens a correctly sized 32-byte key.
+
+**Recommendation:** reject every `key_len != SecretBox.KEY_SIZE` (32) before invoking Argon2. If arbitrary output lengths are intentionally supported for compatibility, expose that as a separate generic KDF API and make the SecretBox-specific method's contract explicit.
+
+**Regression test:** `tests/test_gpt6_boundaries_20261217.py` checks the valid 32-byte boundary and contains strict xfails for 31- and 33-byte outputs. Remove the xfail markers when validation is implemented and the tests pass.
+
+#### NACL-4-02 — Low (operational) — 512 MiB default KDF cost per call
+
+**Affected code:** `NaclCryptor.KDF_PROFILES`, default profile 3.
+
+The default is Argon2id with 8 passes and 536,870,912 bytes of memory. This is a deliberately expensive password-hardening profile and is documented in README-adjacent security documentation, `SECURITY.md` and `UPGRADING.md`.
+
+An application that lets an unauthenticated or high-rate remote caller trigger derivation can turn each request into a large memory allocation. A small number of concurrent requests can exhaust a constrained service.
+
+**Recommendation:** do not call the default derivation directly on attacker-controlled request paths without rate limiting and concurrency limits. Reuse derived keys where appropriate, use a separately selected and persisted profile for constrained deployments, and never silently change the profile for existing stored salts. Keep the default strong for normal offline key derivation.
+
+#### NACL-4-03 — Low (operational) — unauthenticated chunk allocation ceiling
+
+**Affected code:** public `NaclFile`, `open()`, TAR and Zstandard wrappers; CofferFile reader.
+
+The engine must read a chunk before it can authenticate its contents. The default `max_chunk_size` is 64 MiB. The option is now exposed through the NaclFile class and the `open()`, `tar` and `zstd` interfaces, and the engine rejects a declared chunk larger than the configured ceiling before buffering its payload.
+
+The ceiling bounds one allocation; it does not by itself bound aggregate memory across many simultaneous readers. A service opening many attacker-controlled files can still multiply the per-reader limit.
+
+**Recommendation:** pass a smaller application-appropriate `max_chunk_size` for untrusted files, choose a `chunk_size` policy that matches your own writers, cap concurrent decryptions, and enforce an overall request/file-size limit. Retain the hostile-header boundary tests.
+
+#### NACL-4-04 — Low (supply-chain/CI) — moving engine dependency and non-gating audit
+
+**Affected configuration:** `.circleci/config.yml`.
+
+The CircleCI install command obtains CofferFile from `https://github.com/bibi21000/CofferFile` without pinning a tag or commit. That means the same NaclFile commit can be tested against different engine source revisions at different times. This reduces reproducibility and can make a passing CI run difficult to reproduce.
+
+The CircleCI audit job describes itself as informative/non-blocking and runs `pip-audit ... || true`. The job's green status therefore means the job completed, not necessarily that the dependency audit found no advisories. This is an intentional pipeline policy, but it should not be confused with a security gate.
+
+**Recommendation:** test against the published, version-constrained CofferFile release by default, or pin the source dependency to an immutable commit and update it through reviewed dependency changes. Preserve a separate compatibility job if testing against engine main is useful. Publish the pip-audit result as an artifact and make the policy explicit; consider failing a dedicated security job on actionable findings after defining an exception process.
+
+The PyPI metadata already constrains CofferFile to `>=2.0.0,<3`, and Dependabot is configured for pip and GitHub Actions. This finding concerns the separate CircleCI source install and the non-blocking audit semantics, not an absence of dependency management.
+
+#### NACL-4-05 — Info — salt input type inconsistency
+
+**Affected code:** `NaclCryptor.derive()`.
+
+The NaCl wrapper passes `salt` directly to PyNaCl's KDF. As recorded by the existing tests and prior report v2.0, a `bytearray` or `memoryview` salt raises `TypeError`, whereas the shared engine's derivation helper accepts a broader bytes-like contract.
+
+**Recommendation:** either normalize supported bytes-like inputs to immutable `bytes` before calling PyNaCl, or explicitly document and test that this wrapper accepts only `bytes`. Keep the exact 16-byte salt length enforced by libsodium.
+
+#### NACL-4-06 — Info — stale Fernet class name in public docstring
+
+**Affected code:** `naclfile/__init__.py`, `open()` docstring.
+
+The binary-mode equivalence example says `FernetFile(filename, mode, secret_key)`. This is a copy/paste documentation error; the class is `NaclFile`.
+
+**Recommendation:** correct the docstring and regenerate the published API documentation.
+
+### 4. Cryptographic design and format review
+
+**SecretBox primitive.** The wrapper uses NaCl SecretBox (XSalsa20-Poly1305) with a 32-byte key and 24-byte nonce. SecretBox authenticates ciphertext but does not expose associated data. The suite-1 design compensates by encrypting a copy of the chunk header as part of the plaintext and comparing it with the external header after successful decryption. This is a sound binding pattern when it is applied on every suite-1 read path and failure is fail-closed.
+
+**Header downgrade protection.** The previous v2-C-1 issue concerned rewriting both header version words of a suite-1 chunk to `(0, 0)` to route it through the legacy decrypt path. The current NaCl `_decrypt_suite_0()` calls the engine's `_refuse_header_copy()`. Existing tests assert that a full `(0, 0)` rewrite is refused. This is considered fixed in the reviewed baseline; it must remain covered by regression tests.
+
+**Legacy suite 0.** Compatibility remains enabled by default (`allow_legacy=True`). Files written by 1.0.x use suite 0 and do not have the suite-1 authenticated header copy. This is a compatibility property, not evidence that new suite-1 files can currently be downgraded successfully. Inventory and rewrite old files; after migration, use strict mode (`allow_legacy=False`) as documented. Do not treat an old suite-0 file as having the same header-integrity guarantees as a new suite-1 file.
+
+**Sequence integrity and file identity.** The current engine format protects chunk order/count/end-of-stream for current-format files. It does not cryptographically bind a complete stream to an application-level filename, database row, tenant or object identity. A valid stream encrypted under the same key may be substituted as a whole. Applications requiring object binding must authenticate an external identifier in their own protocol or use a higher-level envelope that binds the ciphertext to the expected record.
+
+**Nonce generation.** The wrapper delegates nonce generation to PyNaCl/libsodium through SecretBox. No custom nonce construction or nonce reuse logic was found in the wrapper. Existing tests check nonce uniqueness across a sample of chunks; that is a regression check, not a mathematical proof of collision impossibility.
+
+**Key handling.** SecretBox validates key size/type at construction. The wrapper does not implement its own key serialization or storage. Applications remain responsible for secure key storage, rotation, backup and erasure. Avoid logging key bytes, salts or passwords.
+
+### 5. TAR and Zstandard wrapper review
+
+- The TAR wrapper composes the encrypted/compressed stream with the engine's abort-on-error and safe-extraction mixins.
+- The Zstandard wrapper closes the underlying encrypted stream on initialization errors and close, and passes the relevant encryption controls through to the underlying NaclFile.
+- The wrappers propagate `max_chunk_size`, `allow_legacy`, `atomic`, `verify_append`, `permissions` and `nofollow` through their constructor paths.
+- The TAR safety policy relies on Python's extraction filter support and patched interpreter versions. The repository's SECURITY.md correctly warns about the historical tarfile filter bypasses and the need for patched Python. Do not extract untrusted archives on an affected interpreter.
+- Authenticated decryption does not make an archive's contents trustworthy. Enforce member-count, expanded-size, path, disk-space and application-level content limits when extracting untrusted archives.
+- Continue to avoid acting on streamed plaintext until the authenticated end marker has been read successfully, or call the engine's verification API first.
+
+No new TAR/Zstandard wrapper vulnerability was established by this source review. The above points are hardening requirements and residual integration risks.
+
+### 6. Packaging, release and CI review
+
+**Positive controls observed**
+- `pyproject.toml` requires Python 3.9+ and constrains CofferFile to the 2.x major line.
+- Dependabot is configured for pip and GitHub Actions.
+- GitHub CodeQL Advanced is enabled for Python.
+- The PyPI workflow uses Trusted Publishing with `id-token: write` for publication, validates the tag against the package version, builds distributions and runs `twine check`.
+- The package release workflow is tag-triggered; no automatic publication is triggered by this audit branch.
+- `SECURITY.md` provides a private GitHub vulnerability-reporting route and clearly states the support policy and documented limitations.
+
+**Improvements**
+- Pin third-party and first-party GitHub Actions to full commit SHAs, with Dependabot maintaining the pins, where reproducible high-assurance builds are required. The Pages workflow already demonstrates SHA pinning; CodeQL and package publishing currently use version tags.
+- Avoid an unpinned CofferFile main-branch install in the primary CI test job.
+- Make dependency-audit findings visible and distinguish “job succeeded” from “no advisories found”.
+- Verify the exact wheel and sdist uploaded to PyPI against the audited Git tag, including dependency metadata and source contents. This was not performed in this pass.
+- Consider a GitHub Actions test workflow on pull requests as a second independent CI signal; CircleCI currently carries the Python test matrix.
+
+### 7. Existing CI evidence observed on the baseline
+
+The GitHub commit status endpoint for baseline `984e06e6bac5e44ae29d987ddd1d786d0e314960` reported successful CircleCI jobs for lint, audit, build and the Python 3.9, 3.10, 3.11, 3.12, 3.13 and 3.14 test matrix. GitHub CodeQL Advanced also completed successfully for that commit.
+
+The GitHub Pages deployment workflow for the same commit failed at its final “Deploy to GitHub Pages” step, after checkout, setup and artifact upload succeeded. The failure appears to be a documentation deployment issue rather than a test or cryptographic failure; its detailed log was not available in the evidence reviewed here, so no root cause is asserted.
+
+**Important qualification:** CircleCI's audit job is deliberately non-blocking and invokes pip-audit with `|| true`; its successful status is not evidence that the dependency scan was clean. The actual advisory report was not independently inspected in this pass.
+
+### 8. New boundary tests
+
+Added: `tests/test_gpt6_boundaries_20261217.py`.
+
+- Valid output length of exactly 32 bytes: derive a key using deliberately low test-only Argon2 settings and instantiate SecretBox with the result.
+- Invalid output length of 31 bytes: expected to raise before KDF execution; currently marked `xfail(strict=True)` to document the known defect.
+- Invalid output length of 33 bytes: same expected behaviour and strict xfail.
+- Test-only low KDF settings are explicitly opted into with `allow_weak=True`; these settings must never be copied into production defaults.
+
+These tests are deterministic boundary regressions, not fuzzing. The xfails are intentional and should be removed only after the implementation rejects invalid lengths and the tests pass.
+
+### 9. Previously reported findings — disposition
+
+| Previous finding | Current disposition |
+|---|---|
+| v2-C-1 — suite-1 header downgrade to suite 0 | **Fixed in reviewed engine path**; `_refuse_header_copy()` and existing tests cover it |
+| v2-C-2 — `max_chunk_size` not exposed by wrapper | **Fixed**; exposed by class, `open()`, TAR and Zstandard layers |
+| v2-C-3 — weak KDF cost overrides | **Fixed** by engine/wrapper floor checks unless the caller explicitly opts into `allow_weak=True` |
+| v2-C-4 — whole-stream identity substitution | **Documented design limitation**; application-level binding is still required |
+| v2-C-5 — long atomic temporary filename | Engine-level finding; not independently retested in this wrapper pass |
+| v2-C-6 — package/repository release divergence | Metadata now has an engine lower/upper bound; actual PyPI artifact parity was not checked here |
+| v2-C-7 — missing vulnerability-reporting channel | **Addressed**; SECURITY.md documents private GitHub reporting |
+| v2-N-1 — bytes-like salt type inconsistency | **Still present**, Info |
+| v2-N-2 — arbitrary derived key length | **Still present**, upgraded to Low API robustness issue and covered by new strict xfails |
+| v2-N-3 — FernetFile copy/paste docstring | **Still present**, Info |
+
+### 10. Prioritized remediation plan
+
+1. **Fix NACL-4-01:** validate `key_len == 32` before Argon2 is invoked; remove the strict xfail markers after the regression tests pass.
+2. **Reproducible CI:** pin the CofferFile source used by CircleCI or install the version-constrained published dependency; keep any main-branch integration test separate.
+3. **Audit visibility:** preserve pip-audit output as a build artifact and decide which severity levels should fail a dedicated security gate.
+4. **Application guidance:** keep the 512 MiB KDF cost, 64 MiB chunk ceiling, legacy suite-0 migration and stream verification requirements prominent in documentation.
+5. **API consistency:** normalize bytes-like salts or document a bytes-only contract; correct the `FernetFile` docstring.
+6. **Release verification:** compare the exact built wheel/sdist to the tagged source and verify the Trusted Publishing provenance before release.
+7. **Extended assurance:** add periodic parser/chunk fuzzing and resource-exhaustion tests in an isolated, memory-limited runner; do not run unbounded KDF stress tests on shared CI workers.
+
+### 11. Verification record and limitations
+
+- Reviewed NaclFile baseline commit `984e06e6bac5e44ae29d987ddd1d786d0e314960`.
+- Reviewed CofferFile engine baseline commit `f98f9713c552f8e79e39da3507688549986db9b6`, including KDF profile handling and security/format documentation.
+- Inspected current NaclFile implementation, wrappers, packaging metadata, existing tests, SECURITY.md, UPGRADING.md, changelog, CircleCI configuration and GitHub Actions workflows.
+- Observed successful baseline CircleCI lint, audit, build and Python 3.9–3.14 test status checks; observed successful CodeQL; observed a failed GitHub Pages deployment.
+- Added a new strict-xfail KDF key-length boundary test. **The new test has not yet been executed by this auditor at the time this report was authored.**
+- No local pytest, Ruff, Bandit or pip-audit command was executed by this auditor. No new dependency-clean claim is made.
+- No production cryptographic code was modified by this audit.
+- This is an AI-assisted source audit, not a formal cryptographic certification or an independent penetration test.
+
+---
+
 # AUDITS — Security & Robustness audit reports for NaclFile
 
 This file accumulates the security and robustness audits of NaclFile. Reports are
