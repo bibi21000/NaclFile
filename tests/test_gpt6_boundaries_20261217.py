@@ -1,9 +1,5 @@
-"""GPT-6 boundary regressions for the NaCl KDF API (2026-12-17).
+"""Regression tests for the NaCl KDF API boundaries."""
 
-The strict xfails pin a known API defect: derive() currently allows output
-lengths that SecretBox cannot consume. Remove the xfail markers when the
-wrapper rejects non-32-byte output lengths before running Argon2.
-"""
 import pytest
 from nacl.secret import SecretBox
 
@@ -32,18 +28,47 @@ def test_derive_returns_a_secretbox_compatible_key_at_exact_length():
 
 
 @pytest.mark.parametrize("key_len", [31, 33])
-@pytest.mark.xfail(
-    strict=True,
-    reason=(
-        "NaclCryptor.derive currently accepts non-32-byte outputs; "
-        "it should reject them before invoking Argon2"
-    ),
-)
 def test_derive_rejects_key_lengths_secretbox_cannot_use(key_len):
     with pytest.raises(ValueError, match="key_len"):
         NaclCryptor.derive(
             "boundary-test-password",
             salt=SALT,
             key_len=key_len,
+            **FAST_KDF,
+        )
+
+
+@pytest.mark.parametrize(
+    "salt",
+    [bytearray(SALT), memoryview(SALT)],
+    ids=["bytearray", "memoryview"],
+)
+def test_derive_accepts_bytes_like_salts_and_returns_immutable_bytes(salt):
+    returned_salt, key = NaclCryptor.derive(
+        "boundary-test-password",
+        salt=salt,
+        **FAST_KDF,
+    )
+
+    assert returned_salt == SALT
+    assert isinstance(returned_salt, bytes)
+    assert len(key) == SecretBox.KEY_SIZE
+
+
+def test_derive_rejects_text_salt():
+    with pytest.raises(TypeError, match="salt must be bytes"):
+        NaclCryptor.derive(
+            "boundary-test-password",
+            salt="0123456789abcdef",
+            **FAST_KDF,
+        )
+
+
+@pytest.mark.parametrize("salt", [b"short", b"0123456789abcdefg"])
+def test_derive_rejects_salts_not_exactly_sixteen_bytes(salt):
+    with pytest.raises(ValueError, match="salt"):
+        NaclCryptor.derive(
+            "boundary-test-password",
+            salt=salt,
             **FAST_KDF,
         )

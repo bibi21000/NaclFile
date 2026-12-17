@@ -1,3 +1,26 @@
+## Remediation update — 2026-12-17
+
+| Field | Value |
+|---|---|
+| **Agent** | OpenAI — ChatGPT |
+| **Model** | GPT-6 |
+| **Scope** | Remediation of NACL-4-01, NACL-4-05 and NACL-4-06 from report v4.0 |
+| **Base** | `main` at `6c5ef39811201388143d529465c25d2d02de6536` |
+| **Working branch** | `fix/nacl-kdf-api-2026-12-17` |
+
+### Changes made
+
+- **NACL-4-01 — Fixed in this branch:** `NaclCryptor.derive()` now rejects any resolved `key_len` other than `SecretBox.KEY_SIZE` before invoking Argon2. This also protects profile defaults if they are ever changed incorrectly.
+- **NACL-4-05 — Fixed in this branch:** caller-supplied salts now pass through the shared `Cryptor._derive_salt()` bytes-like validation and normalization. `bytearray` and `memoryview` are converted to immutable `bytes`; text and unsupported types are rejected. The NaCl wrapper additionally enforces libsodium's exact 16-byte salt length.
+- **NACL-4-06 — Fixed in this branch:** the public `open()` docstring now refers to `NaclFile`, not `FernetFile`.
+- The earlier strict expected-failure key-length tests have been converted to ordinary passing regression tests. Additional tests cover bytes-like salt normalization, text rejection, and short/long salt boundaries.
+
+### Verification status
+
+The changes have been committed to the dedicated branch. No local test execution is claimed. The branch CI results must be checked before treating these fixes as verified. The historical v4.0 report below is preserved as originally written; this addendum records the subsequent remediation work.
+
+---
+
 ## Report v4.0 — 2026-12-17
 
 | Field | Value |
