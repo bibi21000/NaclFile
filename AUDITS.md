@@ -1,3 +1,82 @@
+# AUDITS — Security & Robustness audit reports for NaclFile
+
+This file accumulates the security and robustness audits of NaclFile. Reports are
+versioned and dated; **the newest report comes first** and older ones are kept
+unmodified below it, so that reports from different auditors can be archived and
+compared over time.
+
+The shared engine (`cofferfile`) has the master report, with the cross-project
+summary of all findings: [CofferFile/AUDITS.md](https://github.com/bibi21000/CofferFile/blob/main/AUDITS.md).
+Findings of the engine are referenced here by their IDs (`F-n` for report v1.0,
+`v2-C-n` for report v2.0); findings specific to this wrapper in report v4.0 use `NACL-4-nn`. Sibling reports: [CofferFile (engine)](https://github.com/bibi21000/CofferFile/blob/main/AUDITS.md) · [AesFile](https://github.com/bibi21000/AesFile/blob/main/AUDITS.md) · [FernetFile](https://github.com/bibi21000/FernetFile/blob/main/AUDITS.md) · [TinkFile](https://github.com/bibi21000/TinkFile/blob/main/AUDITS.md).
+
+| Report | Date | Auditor | Agent / version |
+|---|---|---|---|
+| **v5.0** (below, first) | 2026-12-17 | Claude (Anthropic) | Claude Sonnet 5.5 |
+| Remediation addendum | 2026-12-17 | OpenAI | GPT-6 (ChatGPT) |
+| v4.0 | 2026-12-17 | OpenAI | GPT-6 (ChatGPT) |
+| v3.0 | 2026-12-12 | OpenAI | GPT-6 (ChatGPT) |
+| v2.0 | 2026-12-12 | Claude (Anthropic) | Claude Sonnet 5.5 |
+| v1.0 | 2026-12-12 | Vibe Code (Mistral AI) | zai-glm-5-3-flash-vibe-free |
+
+---
+
+## Report v5.0 — 2026-12-17
+
+| Field | Value |
+|---|---|
+| **Report version** | 5.0 — verification of the v4.0 remediation; v4.0, its addendum and earlier reports preserved below |
+| **Date** | 2026-12-17 |
+| **Auditor** | Claude — AI assistant by Anthropic |
+| **Agent / model version** | Claude Sonnet 5.5 (`claude-sonnet-5-5`) |
+| **Scope** | Verification of the remediation addendum (NACL-4-01, NACL-4-05, NACL-4-06) against the source tree; review of the points left open by report v4.0 |
+| **Method** | Source archive of the working tree (the `fix/nacl-kdf-api-2026-12-17` content); `pip install -e .` with `cofferfile 2.0.1` and `PyNaCl 1.6.2` from PyPI on Python 3.12.3; full test suite, `ruff`, `bandit`; manual probing of `NaclCryptor.derive()` |
+| **Limitations** | Tested against the **published** `cofferfile 2.0.1`, not against engine `main` (`f98f971…`); only Python 3.12 was run (not the 3.9–3.14 matrix); `pip-audit` was not run; no PyPI artifact comparison; the branch CI results were not observed. AI-assisted review, not a certification. |
+
+### 1. Results
+
+- `pytest`: **235 passed**, 0 failed, 0 xfailed (`-n 2`, coverage disabled). Only `UnpatchedTarfileWarning` warnings (the interpreter is older than 3.12.11), which are expected.
+- `ruff check naclfile/`: clean. `bandit -r naclfile`: no issue.
+- No `xfail` marker remains in `tests/`; the strict xfails announced in v4.0 §8 were removed as the addendum states.
+
+### 2. Disposition of the remediated findings
+
+| ID | Disposition | Evidence |
+|---|---|---|
+| NACL-4-01 | **Verified fixed** | `derive(key_len=16/31/33)` raises `ValueError` ("NaCl SecretBox requires 32 bytes") before Argon2 runs; `key_len=32` works |
+| NACL-4-05 | **Verified fixed** | `bytearray` and `memoryview` salts are accepted and returned as `bytes` (16 bytes); a `str` salt raises `TypeError`; 15/17-byte salts raise `ValueError`; `salt=None` still generates a random 16-byte salt |
+| NACL-4-06 | **Partially fixed** | The `open()` docstring no longer names `FernetFile`, but see U-1 below: the `NaclFile` class docstring still contains Fernet/gzip text |
+| NACL-4-04 | **Partially fixed** | The non-blocking `pip-audit ... \|\| true` job is gone from CircleCI; `.github/workflows/pip-audit.yml` replaces it, runs on 3.9–3.14 and on a weekly schedule, and **fails on any finding**. The unpinned `pip install cofferfile@git+https://github.com/bibi21000/CofferFile` in `.circleci/config.yml` is **still present** (U-2) |
+| NACL-4-02, NACL-4-03 | Unchanged | Documented operational residuals (see SECURITY.md); the README did not repeat the 512 MiB warning at review time; it does now (U-4) |
+
+### 3. New observations
+
+| ID | Severity | Area | Observation | Suggested fix |
+|---|---|---|---|---|
+| U-1 | Info | Documentation | The `NaclFile.__init__` docstring (`naclfile/__init__.py`) still says "The fernet_key argument is the Fernet key…" and describes a gzip file header. The parameter is `secret_key` and no gzip header exists. The published API documentation is generated from it. | Rewrite the two paragraphs for `secret_key` (32-byte `bytes`) and drop the gzip wording; regenerate `docs/` |
+| U-2 | Low | CI | NACL-4-04 first half still open: every CircleCI job (`test` × 6 Python versions) installs the engine from the moving default branch before the project, so the version constraint `cofferfile>=2.0.0,<3` is bypassed in CI. | Remove the git install (the project already depends on the published engine), or pin a tag/commit and keep a separate, non-gating "engine main" job |
+| U-3 | Info | CI hygiene | `.circleci/config.yml`: the header comment says Python "3.9 ... 3.12" while the matrix runs 3.9–3.14; the `build` job installs `"$(ls dist/*.whl)[cli]"`, but `pyproject.toml` defines no `cli` extra (pip only warns, so the check does not verify anything about extras); the job step is named "start the CLI" although it only imports the module. | Align the comment, drop `[cli]` (or add the extra), rename the step |
+| U-4 | Info | Documentation | The README "Create your encryption key" snippet uses `SecretBox.KEY_SIZE` without importing `SecretBox` (`from nacl.secret import SecretBox`). The 512 MiB default KDF cost, recommended in v1.0 N-1 for the README, appears only in SECURITY.md. | **Addressed in this pass:** the README imports `SecretBox` and its Security section states the 512 MiB cost |
+| U-5 | Info | Changelog | `CHANGELOG.md` `[Unreleased]` is empty although the remediation changes observable behaviour: `derive(key_len≠32)` now raises `ValueError`, and `bytearray`/`memoryview` salts are now accepted. | **Addressed in this pass:** `[Unreleased]` now lists the three fixes and the documentation changes |
+| U-6 | Info | Tests | Two files share the `test_gpt6_boundaries` prefix (`test_gpt6_boundaries.py`: chunk-length boundary; `test_gpt6_boundaries_20261217.py`: KDF boundaries). Dated, auditor-named files will multiply with each report. | Optional: name them by subject (`test_hostile_chunk_header.py`, `test_derive_boundaries.py`) |
+| U-7 | Info | Audit file | The remediation addendum and report v4.0 were placed above the file title and intro, and the report index did not list them, contrary to the file's own convention (newest first, index at top). | Structure fixed in this update; older reports left unmodified |
+
+### 4. Changes made with this report
+
+- `AUDITS.md`: this report, index and ordering (U-7).
+- `README.md`: `SecretBox` import in the key example; KDF cost, salt and key-size notes in the Security section (U-4).
+- `CHANGELOG.md`: `[Unreleased]` entries for NACL-4-01, NACL-4-05, NACL-4-06 and the documentation changes (U-5).
+- No production code was modified by this report; U-1, U-2, U-3 and U-6 remain open.
+
+### 5. Remaining priorities
+
+1. Remove or pin the unpinned engine install in CircleCI (U-2).
+2. Correct the `NaclFile` class docstring (U-1) and regenerate `docs/`, which is built from the docstrings and the README.
+3. Run the branch CI on 3.9–3.14 before merging; this report only covers Python 3.12.
+4. Still open from v4.0: release-artifact verification (wheel/sdist vs tag), action pinning by SHA for CodeQL and the publish workflow, periodic fuzzing.
+
+---
+
 ## Remediation update — 2026-12-17
 
 | Field | Value |
@@ -220,24 +299,6 @@ These tests are deterministic boundary regressions, not fuzzing. The xfails are 
 - This is an AI-assisted source audit, not a formal cryptographic certification or an independent penetration test.
 
 ---
-
-# AUDITS — Security & Robustness audit reports for NaclFile
-
-This file accumulates the security and robustness audits of NaclFile. Reports are
-versioned and dated; **the newest report comes first** and older ones are kept
-unmodified below it, so that reports from different auditors can be archived and
-compared over time.
-
-The shared engine (`cofferfile`) has the master report, with the cross-project
-summary of all findings: [CofferFile/AUDITS.md](https://github.com/bibi21000/CofferFile/blob/main/AUDITS.md).
-Findings of the engine are referenced here by their IDs (`F-n` for report v1.0,
-`v2-C-n` for report v2.0). Sibling reports: [CofferFile (engine)](https://github.com/bibi21000/CofferFile/blob/main/AUDITS.md) · [AesFile](https://github.com/bibi21000/AesFile/blob/main/AUDITS.md) · [FernetFile](https://github.com/bibi21000/FernetFile/blob/main/AUDITS.md) · [TinkFile](https://github.com/bibi21000/TinkFile/blob/main/AUDITS.md).
-
-| Report | Date | Auditor | Agent / version |
-|---|---|---|---|
-| **v3.0** (below, first) | 2026-12-12 | OpenAI | GPT-6 (ChatGPT) |
-| v2.0 | 2026-12-12 | Claude (Anthropic) | Claude Sonnet 5.5 |
-| v1.0 | 2026-12-12 | Vibe Code (Mistral AI) | zai-glm-5-3-flash-vibe-free |
 
 ---
 

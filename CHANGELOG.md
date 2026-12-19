@@ -8,7 +8,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 ## [Unreleased]
 
 
-## [2.0.0] - 2026/12/13
+## [2.0.0] - 2026/12/17
 
 ### Added
 
@@ -30,9 +30,17 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 - Explicit `ops` and `mem` of `derive()` below the weakest frozen profile (3 passes, 256 MiB) are refused (finding v2-C-3); `allow_weak=True` accepts them and gives the same key.
 - Release process: a tag `vX.Y.Z` triggers the GitHub workflow (build, TestPyPI rehearsal that never blocks, PyPI with Trusted Publishing, GitHub release). `make release` runs the checks, regenerates the doc, then pushes the commit and the tag; manual `twine upload` is refused (no provenance attestation).
 
+### Fixed
+
+- `NaclCryptor.derive()` refuses a `key_len` other than 32 (`ValueError`) before running Argon2: SecretBox cannot use any other size (finding NACL-4-01).
+- `NaclCryptor.derive()` accepts `bytearray` and `memoryview` salts like the other cryptors; they are converted to `bytes`. A `str` salt is still refused (`TypeError`) and the salt must still be exactly 16 bytes (finding NACL-4-05).
+- The docstring of `open()` no longer names `FernetFile` (finding NACL-4-06).
+
 ### Documentation
 
 - UPGRADING.md has a 1.0.x to 2.0 section.
+- README: the key example imports `SecretBox`; the Security section states the 512 MiB cost of the default KDF profile.
+- AUDITS.md: report v5.0 (verification of the v4.0 remediation), report index and ordering fixed.
 
 
 ## [1.0.1] - 2026/12/07

@@ -23,6 +23,7 @@ look at PyCoffer : https://github.com/bibi21000/PyCoffer.
 
 ```
     from nacl import utils
+    from nacl.secret import SecretBox
 
     key = utils.random(SecretBox.KEY_SIZE)
 ```
@@ -94,6 +95,11 @@ Look at https://github.com/bibi21000/CofferFile/blob/main/BENCHMARK.md.
 * Read [SECURITY.md](https://github.com/bibi21000/NaclFile/blob/main/SECURITY.md): how to report a vulnerability, what is protected and what is not.
 * **Upgrading from 1.x**: 2.0 is a major release, the files it writes can not be read by 1.0.x
   ([UPGRADING.md](https://github.com/bibi21000/NaclFile/blob/main/UPGRADING.md)).
+* Deriving a key from a password (`NaclCryptor.derive()`): the default profile (argon2id, 8 passes)
+  allocates **512 MiB per call**. Do not call it at a frequency an attacker can influence (a login form,
+  for example) without rate limiting, or pick a lighter profile. The salt and the profile are not stored
+  in the encrypted file: keep them with your data. `derive()` only returns 32-byte keys (the size SecretBox
+  needs) and takes a 16-byte salt.
 * Opening a file you do not trust: lower `max_chunk_size`, and do not act on the data before the end
   of the file was read without error.
 * Extracting an untrusted tar archive needs a patched Python (3.9.23, 3.10.18, 3.11.13, 3.12.11,
