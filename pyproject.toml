@@ -1,6 +1,6 @@
 [project]
 name = "naclfile"
-version = "2.0.0"
+version = "2.0.1"
 requires-python = ">= 3.9"
 readme = "README.md"
 description = "A python xxxFile like (ie GzipFile, BZ2File, ...) for manipulating Nacl encrypted files."
@@ -13,7 +13,7 @@ maintainers = [
 packages = ["naclfile"]
 dependencies = [
   "PyNaCl",
-  "cofferfile>=2.0.0,<3",
+  "cofferfile>=2.0.2,<3",
 ]
 classifiers = [
   # How mature is this project? Common values are
