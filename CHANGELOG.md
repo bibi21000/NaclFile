@@ -8,6 +8,32 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 ## [Unreleased]
 
 
+## [2.0.1] - 2026/12/21
+
+### Added
+
+- `AUDITS.md`: report v6.0 (dynamic audit: fuzzing of the container, boundary tests, compatibility with the files written by the previous releases, the dependency on the engine).
+- `tests/test_audit_v6_limits.py`: boundary and adversarial tests (exact size limits, exhaustive bit-flip and truncation sweeps, the copy of the header, real files written by naclfile 0.0.6 and 1.0.1, known answers of the three KDF profiles, appending, reads and seeks checked against a reference model, hostile tar members).
+
+### Changed
+
+- Requires `cofferfile>=2.0.2,<3`. 2.0.0 and 2.0.1 read by small blocks in a time quadratic in the size of the file (32 MiB with `read(8888)`: 8.7 s and 84 MiB, 0.13 s and 0.5 MiB with 2.0.2), accept any `permissions` (`-1` created a file with the mode `0o7777`) and accept a modified reserved word of the chunk header (audit NACL-6-02). With `atomic=True` the umask now applies to an explicit `permissions`, like for a plain file.
+
+### Fixed
+
+- The constructor docstrings of `NaclFile` and of `naclfile.zstd.NaclFile` no longer talk about a Fernet key and a gzip file header; they describe `secret_key`, `allow_legacy`, `permissions` and the size of an encrypted chunk (audit U-1, NACL-6-05).
+- `test_a_higher_integer_level_compresses_better_than_a_lower_one` failed about 3 % of the runs: it compared the sizes of random data at two zstd levels. It uses a fixed text now (audit NACL-6-04).
+
+### Security
+
+- Files written by 1.0.x (format 1, cipher suite 0, the 1.0.1 on PyPI included) can be altered without the key when they are read with the default `allow_legacy=True`: the header of their chunks is not authenticated, so every chunk can be turned into a legacy one and chunks can be dropped, reordered or cut without any error. Read them with `allow_legacy=False` and rewrite them with 2.x. The files written by 2.0 are not affected, and nothing can be done in the code for the old ones (audit NACL-6-01). Documented in `SECURITY.md` and `README.md`.
+
+### Documentation
+
+- `SECURITY.md` and `README.md`: the guarantees on the order, the number and the end of the chunks do not hold at stream boundaries while `allow_legacy=True` (the default); how to find and rewrite the files of 1.0.x; `max_chunk_size` must be at least `chunk_size + 98`; a writer must be closed (`with` or `close()`: the order in which the garbage collector finalizes a file dropped without it is not fixed, audit NACL-6-03); the engine must be 2.0.2 or later.
+- `SECURITY.md`: the link to the upgrade notes points to the `UPGRADING.md` of this repository.
+
+
 ## [2.0.0] - 2026/12/17
 
 ### Added

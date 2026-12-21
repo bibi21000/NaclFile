@@ -19,6 +19,7 @@ Covered (see CHANGELOG.md of cofferfile 2.0.2):
 """
 import io
 import os
+import random
 import stat
 import struct
 import threading
@@ -508,14 +509,20 @@ def test_tar_accepts_an_integer_level(tmp_path, level):
 
 def test_a_higher_integer_level_compresses_better_than_a_lower_one(tmp_path):
     from naclfile import zstd as naclzstd
-    payload = os.urandom(2000) * 200 + bytes(range(256)) * 400
+    # A fixed text, where level 19 wins clearly (17 % with zstd 1.5.7 and 1.6.0). With
+    # os.urandom() the level 19 came out one byte bigger than the level 1 in about 3 % of the
+    # runs: the size of a compressed stream is not monotonic in the level.
+    rnd = random.Random(20261220)
+    words = [bytes(rnd.choice(b"abcdefghijklmnopqrstuvwxyz") for _ in range(rnd.randrange(3, 10)))
+        for _ in range(400)]
+    payload = b" ".join(rnd.choice(words) for _ in range(40000))
     sizes = {}
     for level in (1, 19):
         path = tmp_path / f"{level}.nacl"
         with naclzstd.open(str(path), "wb", secret_key=KEY, level_or_option=level) as f:
             f.write(payload)
         sizes[level] = path.stat().st_size
-    assert sizes[19] <= sizes[1]
+    assert sizes[19] < sizes[1]
 
 
 @pytest.mark.parametrize("bad", [True, False, "3", 3.0, [1], (1, 3)])

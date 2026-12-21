@@ -49,11 +49,9 @@ class NaclFile(EncryptFile):
         It defaults to None, in which case filename is opened to provide
         a file object.
 
-        When fileobj is not None, the filename argument is only used to be
-        included in the gzip file header, which may include the original
-        filename of the uncompressed file.  It defaults to the filename of
-        fileobj, if discernible; otherwise, it defaults to the empty string,
-        and in this case the original filename is not included in the header.
+        When fileobj is not None, the filename argument is not opened: it is
+        only used as the name of the file object. It defaults to the name of
+        fileobj, if discernible; otherwise, it defaults to the empty string.
 
         The mode argument can be any of 'r', 'rb', 'a', 'ab', 'w', 'wb', 'x', or
         'xb' depending on whether the file will be read or written.  The default
@@ -61,7 +59,9 @@ class NaclFile(EncryptFile):
         A mode of 'r' is equivalent to one of 'rb', and similarly for 'w' and
         'wb', 'a' and 'ab', and 'x' and 'xb'.
 
-        The fernet_key argument is the Fernet key used to crypt/decrypt data.
+        The secret_key argument is the 32 bytes key (``bytes``, the size of
+        ``nacl.secret.SecretBox.KEY_SIZE``) used to crypt/decrypt data, for
+        example the one made by :meth:`NaclCryptor.derive`.
 
         Encryption is done by chunks to reduce memory footprint. The default
         chunk_size is 64KB.
@@ -72,8 +72,22 @@ class NaclFile(EncryptFile):
         before appending, mode of the created file, and refusal of symbolic
         links.
 
+        ``allow_legacy`` (reading, default ``True``) accepts the files written before
+        cipher suite 1. Their chunks have no authenticated sequence number or end
+        marker, and the header of the chunks written by 1.0.x is not authenticated:
+        while it is ``True``, a valid legacy chunk can be replayed or spliced before or
+        after a current stream, and anybody who can modify a file written by 1.0.x can
+        drop or reorder its chunks without the key. Pass ``allow_legacy=False`` for
+        files you do not trust, or once your files were rewritten in the current
+        format: a legacy chunk then raises :class:`cofferfile.LegacyFormatError`.
+
+        ``permissions`` is ``None`` or an ``int`` between 0 and 0o777 (``ValueError``
+        otherwise, before any file is touched).
+
         ``max_chunk_size`` (reading) is the biggest encrypted chunk accepted, 64 MiB by
-        default. A reader allocates a chunk *before* it can authenticate it: lower it
+        default. An encrypted chunk is 98 bytes bigger than the data it holds (24 of
+        nonce, 16 of tag, 32 of copy of the header and 26 of chunk header): it must be at
+        least ``chunk_size + 98``. A reader allocates a chunk *before* it can authenticate it: lower it
         (for example ``max_chunk_size=1024 * 1024``) when you open files you do not
         trust and know the ``chunk_size`` they were written with. A file written with a
         bigger ``chunk_size`` is then refused.

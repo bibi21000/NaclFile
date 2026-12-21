@@ -100,8 +100,17 @@ Look at https://github.com/bibi21000/CofferFile/blob/main/BENCHMARK.md.
   for example) without rate limiting, or pick a lighter profile. The salt and the profile are not stored
   in the encrypted file: keep them with your data. `derive()` only returns 32-byte keys (the size SecretBox
   needs) and takes a 16-byte salt.
-* Opening a file you do not trust: lower `max_chunk_size`, and do not act on the data before the end
-  of the file was read without error.
+* Opening a file you do not trust: pass `allow_legacy=False` (the default `True` still accepts the old, less
+  protected formats: a valid legacy chunk can be replayed or spliced around a current stream), lower
+  `max_chunk_size` (an encrypted chunk is 98 bytes bigger than its data: at least `chunk_size + 98`), and do
+  not act on the data before the end of the file was read without error.
+* Files written by 1.0.x (the 1.0.1 on PyPI included): their chunk headers are not authenticated and can be
+  altered without the key when read with the default settings. Read them with `allow_legacy=False` and
+  rewrite them with 2.x ([SECURITY.md](https://github.com/bibi21000/NaclFile/blob/main/SECURITY.md)).
+* Writing: use a `with` block or call `close()`. A file dropped without it is closed by the garbage
+  collector, in no fixed order: it may be left without its end-of-stream marker (and with the last data not
+  written), and a reader then reports it as truncated.
+* Requires `cofferfile` 2.0.2 or later (reading by small blocks, `permissions`, reserved header words).
 * Extracting an untrusted tar archive needs a patched Python (3.9.23, 3.10.18, 3.11.13, 3.12.11,
   3.13.4 or later): the `tarfile` filters could be bypassed before (CVE-2025-4517 and related).
 

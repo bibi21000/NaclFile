@@ -8,16 +8,160 @@ compared over time.
 The shared engine (`cofferfile`) has the master report, with the cross-project
 summary of all findings: [CofferFile/AUDITS.md](https://github.com/bibi21000/CofferFile/blob/main/AUDITS.md).
 Findings of the engine are referenced here by their IDs (`F-n` for report v1.0,
-`v2-C-n` for report v2.0); findings specific to this wrapper in report v4.0 use `NACL-4-nn`. Sibling reports: [CofferFile (engine)](https://github.com/bibi21000/CofferFile/blob/main/AUDITS.md) · [AesFile](https://github.com/bibi21000/AesFile/blob/main/AUDITS.md) · [FernetFile](https://github.com/bibi21000/FernetFile/blob/main/AUDITS.md) · [TinkFile](https://github.com/bibi21000/TinkFile/blob/main/AUDITS.md).
+`v2-C-n` for report v2.0); findings specific to this wrapper use `NACL-4-nn` (report v4.0) and `NACL-6-nn` (report v6.0). Sibling reports: [CofferFile (engine)](https://github.com/bibi21000/CofferFile/blob/main/AUDITS.md) · [AesFile](https://github.com/bibi21000/AesFile/blob/main/AUDITS.md) · [FernetFile](https://github.com/bibi21000/FernetFile/blob/main/AUDITS.md) · [TinkFile](https://github.com/bibi21000/TinkFile/blob/main/AUDITS.md).
 
 | Report | Date | Auditor | Agent / version |
 |---|---|---|---|
-| **v5.0** (below, first) | 2026-12-17 | Claude (Anthropic) | Claude Sonnet 5.5 |
+| **v6.0** (below, first) | 2026-12-20 | Claude (Anthropic) | Claude Sonnet 5.5 |
+| v5.0 | 2026-12-17 | Claude (Anthropic) | Claude Sonnet 5.5 |
 | Remediation addendum | 2026-12-17 | OpenAI | GPT-6 (ChatGPT) |
 | v4.0 | 2026-12-17 | OpenAI | GPT-6 (ChatGPT) |
 | v3.0 | 2026-12-12 | OpenAI | GPT-6 (ChatGPT) |
 | v2.0 | 2026-12-12 | Claude (Anthropic) | Claude Sonnet 5.5 |
 | v1.0 | 2026-12-12 | Vibe Code (Mistral AI) | zai-glm-5-3-flash-vibe-free |
+
+---
+
+## Report v6.0 — 2026-12-20
+
+| Field | Value |
+|---|---|
+| **Report version** | 6.0 — dynamic security and robustness audit (runtime verification, fuzzing, boundary tests, compatibility with the previous releases) |
+| **Date** | 2026-12-20 |
+| **Auditor** | Claude (Anthropic) |
+| **Agent / model version** | Claude Sonnet 5.5 |
+| **Repository** | https://github.com/bibi21000/NaclFile |
+| **Reviewed baseline** | `src_320883.zip` supplied by the maintainer: working-tree snapshot of NaclFile 2.0.0 (CHANGELOG dated 2026/12/17; no git metadata, so no commit hash can be recorded). `pyproject.toml`, `UPGRADING.md`, `.circleci/` and `.github/` were **not** in the archive: the declared dependency range was read from `CHANGELOG.md` and the CI was not reviewed |
+| **Scope** | `naclfile` (`__init__`, `tar`, `zstd`, 157 statements), its use of PyNaCl (`SecretBox`, Argon2), the engine `cofferfile` as it is reached through it (2.0.2, compared with 2.0.1), the existing tests, the documentation, and the state of the package on PyPI |
+| **Method** | Source review, then runtime verification: exhaustive and randomized mutation fuzzing of the container, comparison of the files written by **real previous releases** (run from PyPI) with the current code, known answers of the KDF against independent libsodium calls, memory and CPU measurements, repeated runs of the existing suite under the maintainer's usual conditions (coverage, random order, `xdist`), two interpreters |
+| **Runtime verification** | **Performed.** Linux, Python 3.12.3 and 3.9.25, `cofferfile` 2.0.2 (2.0.1 for the comparisons), PyNaCl 1.6.2, `pyzstd` 0.20.1 (0.18.0 on 3.9). Full suite: 409 existing tests plus 104 new: **513 passed** on both interpreters, 7 runs under coverage, random order and `xdist`. `ruff` and `bandit` clean on `naclfile/`; `pip-audit`: no known vulnerability in `cofferfile` 2.0.2, `PyNaCl` 1.6.2 and `pyzstd` 0.20.1; line coverage of `naclfile/` 100 % (157 statements) |
+| **New tests** | `tests/test_audit_v6_limits.py`: 104 tests. Seven deliberate mutations of the package and of the engine are all detected by it (§6) |
+| **Previous reports** | v5.0 (Claude Sonnet 5.5), remediation addendum (GPT-6), v4.0 (GPT-6), v3.0 (GPT-6), v2.0 (Claude Sonnet 5.5), v1.0 (Vibe Code) — retained below without edits |
+
+### 1. Executive summary
+
+**Verdict: no critical or high-severity vulnerability. The cryptographic design holds up under heavy adversarial testing. Two medium-severity points deserve action: (NACL-6-01) files written by the published 1.0.x can be silently altered without the key when read with the default settings, and (NACL-6-02) the dependency range declared for the engine lets `pip` pick a `cofferfile` with known defects.**
+
+What was tested and held:
+
+- **Integrity of the container.** 21,736 mutations of a 1,223-byte file (every bit flip, truncation at every offset, insertions, deletions, chunk drops, duplications and swaps, stream concatenations, random garbage, 3,000 random hostile headers): **zero** modified data accepted, **zero** hangs, **zero** unexpected exception types. The only mutation accepted is the concatenation of two whole streams with the same key, which `SECURITY.md` documents.
+- **Header binding.** With cipher suite 1 the header is copied in front of the data, under the Poly1305 tag. A chunk with a valid tag under another copy is refused for 6 different copies; rewriting the suite, the format, or both on a file written by 2.0 is refused (`AuthenticationError`, "downgrade attempt" when the suite is rewritten).
+- **Compatibility with the previous releases, run for real.** Files written by naclfile 0.0.1, 0.0.6, 1.0.0 and 1.0.1 (with the `cofferfile` of their time) are all read by the current code by default; `allow_legacy=False` refuses only the format 0 of the 0.0.x. The key derived by the published 1.0.0 and 1.0.1 for the three profiles is identical to the current one and to an independent libsodium call.
+- **Streaming.** Reading by blocks of 100, 8,888 and 65,536 bytes, in text mode, with `readlines()` and with `seek()` keeps a constant memory (0.5 MiB for 32 MiB) on `cofferfile` 2.0.2.
+- **Safe extraction.** 7 hostile tar members (traversal, escaping or absolute links, device, FIFO) write nothing outside the destination; set-id bits are cleared.
+- **No unstable test in the new file:** 7 runs under coverage, random order and `xdist` on two interpreters, plus mutations. One **pre-existing** test is unstable (NACL-6-04).
+
+### 2. Severity summary
+
+| Severity | Count | Summary |
+|---|---:|---|
+| Critical | 0 | None established |
+| High | 0 | None established |
+| Medium | 2 | NACL-6-01 downgrade of the files written by 1.0.x without the key (cf. T-4 and v5-1 of TinkFile); NACL-6-02 the declared range allows `cofferfile` 2.0.0 and 2.0.1 |
+| Low | 2 | NACL-6-03 a writer dropped without `close()` is sealed or not depending on the garbage collector (engine); NACL-6-04 a pre-existing test fails about 3 % of the runs |
+| Informational | 3 | NACL-6-05 docstrings (U-1), fixed; NACL-6-06 the `max_chunk_size` arithmetic was undocumented, fixed; NACL-6-07 `derive()` errors for non-integer costs |
+
+### 3. Status of the earlier findings
+
+| ID | Status | Evidence |
+|---|---|---|
+| U-1 | **Fixed in this pass** | The `NaclFile.__init__` and `naclfile.zstd.NaclFile` docstrings no longer talk about Fernet or a gzip header; `test_the_class_docstring_no_longer_talks_about_fernet_or_gzip` keeps it so. `docs/` is generated from the docstrings: regenerate it |
+| U-2, U-3 | Not re-reviewed | `.circleci/` and `.github/` were not in the archive |
+| U-4, U-5, U-7 | Addressed in v5.0 | `CHANGELOG.md` `[Unreleased]` was empty again: written in this pass |
+| U-6 | Open | `test_audit_v6_limits.py` follows the same dated naming pattern |
+| NACL-4-01, NACL-4-05 | Fixed, verified | Covered by the existing tests and by the new known-answer and boundary tests of `derive()` |
+| NACL-4-02 | Documented | Default profile: 512 MiB per call; the three profiles take about 2 s (profiles 1 and 3) and 0.4 s (profile 2) |
+| NACL-4-03 | **Quantified** | Memory is proportional to the bytes actually supplied, about 2× at the default cap: 64 MiB supplied gives +133 MiB (0.18 s), 16 MiB gives +5 MiB, and `max_chunk_size=1 MiB` refuses the same file in 0.03 s with no allocation. Stays Low |
+| NACL-4-06 | Fixed | See U-1 |
+
+### 4. Verified design strengths
+
+1. **Exact limits.** The reader accepts an encrypted chunk of exactly `max_chunk_size` bytes and refuses one more; the writer accepts `chunk_size = MAX_CHUNK_SIZE // 2` and refuses one more; an encrypted chunk is `chunk_size + 98` bytes (24 nonce, 16 tag, 32 copy of the header, 26 chunk header); an empty plaintext is one authenticated end marker (a file of 130 bytes), and a file cut to 0 bytes, or inside a header, is reported as truncated.
+2. **Chunks too short for SecretBox** (0, 1, 15, 16, 39 and 40 bytes) fail with `AuthenticationError`, whichever PyNaCl exception is behind (its `TypeError` and `ValueError` are also `CryptoError`).
+3. **Fail-closed reader.** A caller that catches an error and keeps reading never receives data beyond the corrupted chunk. Invalid `chunk_size`, `max_chunk_size`, `write_buffer_size`, `format_version` or secret keys never truncate an existing file (11 cases).
+4. **Appending.** A wrong key leaves the file byte-identical; a file whose end marker is missing is refused; three appends read back as one stream.
+5. **KDF.** The three frozen profiles match an independent call of `nacl.pwhash`; libsodium limits (`ops` 0, `mem` 0, `mem` 2^50, `ops` 2^40) are refused before any Argon2 work.
+6. **Dependencies.** `pip-audit` finds nothing; `bandit` is clean; 100 % of the lines of `naclfile/` are covered.
+
+### 5. Findings
+
+#### NACL-6-01 — Medium — Files written by naclfile 1.0.x can be downgraded to "legacy" without the key
+
+- **Affected code:** `NaclCryptor` (`SUITE_VERSION = 1`, `_decrypt_suite_0 = _refuse_header_copy(...)`); `cofferfile.formats.LegacyFormatChunk`.
+- **Evidence:** a chunk written by 1.0.x has format 1 and cipher suite 0: its header is **not** authenticated (the copy of the header only exists in suite 1), and its sequence data lives inside the payload. If an attacker writes 0 in the format word of every chunk, the reader sees legacy chunks and accepts each of them on its own, with no sequence check. `_refuse_header_copy` does not help: it recognizes the copy of a suite-1 header, and a suite-0 chunk has none. Reproduced on **a real file written by naclfile 1.0.1 from PyPI** (with cofferfile 1.0.1: header `(format 1, suite 0)`): editing 4 bytes per chunk and removing one chunk, a read with the defaults returns 130 bytes instead of 102 **with no error** (each remaining chunk keeps its 26-byte inner header in the data); `allow_legacy=False` raises `LegacyFormatError`. The same forgery on a file written by 2.0 (suite 1) raises `AuthenticationError`, also when the format and the suite are both rewritten.
+- **Impact:** an attacker who can modify the stored file, with **no key and no ciphertext taken from elsewhere**, can silently delete, reorder, duplicate or cut chunks of any file written by naclfile 1.0.0 or 1.0.1 when it is read with the default `allow_legacy=True`. The data is polluted by 26 bytes per chunk that the attacker does not choose, which breaks rigid binary formats but not record-oriented content. Files written by 2.0 are not affected. The first releases (0.0.x, format 0) never had a sequence check: they are only readable by default, by design.
+- **Why it cannot be fixed by authenticating headers:** existing suite-0 ciphertexts cannot be retroactively authenticated. The only sound mitigation is to rewrite the files.
+- **Recommendation:** find the files to rewrite without the key (`cofferfile.read_format_info(file)`: `info.suite_versions` contains `0`); read a 1.0.x file with `allow_legacy=False` (it works because its chunks are format 1, and it refuses the forgery) and write it again with 2.x; only a file of the 0.0.x needs the default. Documented in `SECURITY.md` and `README.md` in this pass. Consider `allow_legacy=False` as the default in the next major release.
+- **Regression coverage added:** `test_files_written_by_real_old_releases_are_readable` (0.0.6 and 1.0.1), `test_read_format_info_tells_the_files_to_rewrite`, `test_downgrade_of_a_suite_0_file_is_accepted_by_default_known_risk` (characterization: update it when the default changes), `test_downgrade_of_a_suite_0_file_is_refused_with_allow_legacy_false`, `test_a_current_file_whose_header_is_downgraded_fails_authentication_even_by_default`, `test_suite_rewritten_to_0_is_reported_as_a_downgrade_attempt`.
+
+#### NACL-6-02 — Medium — The declared range lets `pip` select a `cofferfile` with known defects
+
+- **Evidence:** `CHANGELOG.md` states "Requires `cofferfile>=2.0.0,<3`" (`pyproject.toml` was not in the archive). The existing `tests/test_cofferfile_2_0_2.py` needs the behavior of 2.0.2. With `cofferfile` 2.0.1, which the range allows, measured through NaclFile:
+
+  | | `cofferfile` 2.0.1 | `cofferfile` 2.0.2 |
+  |---|---|---|
+  | 32 MiB read with `read(8888)` | 8.74 s, 84.2 MiB | 0.13 s, 0.5 MiB |
+  | `seek(0, SEEK_END)` on 32 MiB | 5.15 s | 0.06 s |
+  | `permissions=-1` | file created with mode `0o7755` (`0o7777` minus the umask) | `ValueError` |
+  | 20 reserved header bytes modified | 20 accepted, 0 refused | 0 accepted, 20 refused |
+
+  Text mode, `readlines()` and `read(n)` with a small `n` are ordinary code, so the quadratic behavior is reached without effort; time and memory grow with the file (the same engine defect as v5-2 of the TinkFile report). `read()` of the whole file is not affected.
+- **Impact:** a user who installs `naclfile` next to another package which pins the engine below 2.0.2 (or who keeps an old environment) gets quadratic reads, unvalidated permissions and a malleable file, without any warning.
+- **Recommendation:** require `cofferfile>=2.0.2,<3` in `pyproject.toml` and release it as 2.0.1. `test_the_engine_is_at_least_2_0_2` fails when an older engine is installed, so a CI that installs the lowest allowed version notices it.
+
+#### NACL-6-03 — Low — A writer dropped without `close()` is sealed or not depending on the garbage collector (engine)
+
+- **Evidence:** the file, its `io.BufferedWriter` and its raw stream refer to each other, so the garbage collector finalizes them in no fixed order. 3,000 files dropped without `close()` in one process: **65 unsealed without coverage (2.2 %) and 521 with `coverage run` (17 %)**; the TinkFile report measured 0 and 5 %. When the file is finalized first it is sealed; otherwise `EncryptFile.close()` returns at once (`self._buffer.closed`): nothing is flushed, no end marker is written and the file stays open. A reader reports a truncation, never wrong data. (A tempting fix, dropping that early return, would make two of the six possible orders seal a file whose buffered data was lost, with no error: do not.)
+- **Impact:** Low: not closing a writer is a programming error and the outcome is fail-safe. But the result depends on the tooling, and the data is silently not written.
+- **Recommendation:** use a `with` block or `close()` (added to `README.md` and `SECURITY.md`); a sound fix belongs to the engine (see the TinkFile report, v5-14).
+- **Regression coverage added:** `test_file_dropped_without_close_is_sealed_or_reported_truncated_never_misread` (accepts both outcomes, 20 files).
+
+#### NACL-6-04 — Low — A pre-existing test fails about 3 % of the runs
+
+- **Evidence:** `test_a_higher_integer_level_compresses_better_than_a_lower_one` (`tests/test_cofferfile_2_0_2.py`) wrote `os.urandom(2000) * 200 + ...` at zstd levels 1 and 19 and asserted that level 19 is not bigger. The size of a compressed stream is not monotonic in the level: 8 failures out of 300 draws (level 19 one byte bigger, 2,579 against 2,578). It failed at the very first run of this audit and 1 run out of 12 afterwards.
+- **Fixed in this pass:** a fixed text (a seeded vocabulary of 400 words) where level 19 wins by 17 %, with the same result under zstd 1.5.7 and 1.6.0; the assertion is now strict.
+- **Impact:** an intermittent red CI, which teaches to ignore failures.
+
+#### NACL-6-05 — Informational — Docstrings of the public classes (U-1)
+
+- **Fixed in this pass:** the constructor docstrings of `NaclFile` and of the `zstd` class describe `secret_key` (32 bytes) and the name of the file object instead of a Fernet key and a gzip header; they document `allow_legacy`, `permissions` and the size of an encrypted chunk. Regenerate `docs/`.
+
+#### NACL-6-06 — Informational — `max_chunk_size` arithmetic
+
+- **Evidence:** `max_chunk_size` must be at least `chunk_size + 98` (24 + 16 + 32 + 26). Nothing said so, and a reader capped at exactly `chunk_size` refuses the file the same package wrote (`test_max_chunk_size_is_inclusive_and_overhead_is_98_bytes`).
+- **Fixed in this pass:** documented in the constructor docstring, `README.md` and `SECURITY.md`.
+
+#### NACL-6-07 — Informational — `derive()` errors for non-integer costs
+
+- **Evidence:** `ops=3.0` and `mem=268435456.0` pass the floors and then raise `nacl.exceptions.TypeError` with an **empty message**; `ops='3'` raises the builtin `TypeError` "'<' not supported between instances of 'str' and 'int'". Both are `TypeError`, and nothing runs before the error. Cosmetic.
+- **Recommendation:** check `type(ops) is int` (and `mem`) up front and say which argument is wrong.
+- **Regression coverage added:** `test_derive_costs_that_libsodium_cannot_run_are_refused_quickly`.
+
+### 6. Tests added in this audit
+
+`tests/test_audit_v6_limits.py` — 104 tests, about 10 seconds (3 of them run Argon2 twice, once through `derive()` and once through an independent libsodium call: about 4 s for profiles 1 and 3, 0.8 s for profile 2). The engine behaviors of 2.0.2 already have `test_cofferfile_2_0_2.py`: they are not repeated. Three kinds of test, stated in the module docstring: plain tests that pin a guarantee; `known_risk` tests that characterize what is by design today (NACL-6-01: update the test and this file together when the default changes); `xfail(strict=True)` for an open finding (none today).
+
+Covered: exact size limits; exhaustive single-bit flips (every bit of a file is detected, the reserved words with `UnsupportedVersionError`) and truncations at every offset; foreign-key splices and the behavior after an error; the NaCl specifics (authentic data under 6 other copies of the header, 3 downgrades of a current file, suite rewritten); the **real files of the 0.0.6 and the 1.0.1** and their downgrade; known answers and frozen parameters of the three KDF profiles and 8 impossible costs; appending; 11 invalid arguments; the dropped writer; threads; forward seek in write mode; 80 random sequences of reads and seeks against a reference model; text mode with characters split across 7 chunk sizes; memory of small reads, seeks and text mode; a guard on the engine version and on the docstrings; the window limit of the zstd decoder; 7 hostile tar members and the modes of extracted files with a fixed umask.
+
+**Mutation control.** Seven deliberate breakages, each caught: the copy of the header not compared, `_refuse_header_copy` disabled, the reserved-word check disabled, the default KDF profile changed, an extra byte per chunk, `allow_legacy` ignored, the old docstring back.
+
+### 7. Prioritized recommendations
+
+1. **Require `cofferfile>=2.0.2,<3`** and release it (NACL-6-02).
+2. **Rewrite the files written by 1.0.x** (read with `allow_legacy=False`, write again) and consider `allow_legacy=False` as the default in the next major release (NACL-6-01).
+3. **Close writers** (`with` / `close()`); ask for a deterministic finalization in the engine (NACL-6-03).
+4. **Run the suite under coverage, in random order and in parallel in CI**, which is how NACL-6-03 and NACL-6-04 show; add a Python 3.9 job (3.9.25 passes: 513 tests).
+5. **Regenerate `docs/`** (docstrings changed) and rename the dated test files by topic (U-6).
+6. Check the type of the cost arguments of `derive()` (NACL-6-07).
+
+### 8. Verification record and limitations
+
+- **Executed:** the whole suite (409 existing tests, 104 new) on Python 3.12.3 and 3.9.25; the fuzzing campaign and the measurements quoted above (scripts run from a scratch directory; the deterministic parts are in the test file); real writers from PyPI for five combinations of naclfile and cofferfile (0.0.1 + 0.0.3, 0.0.6 + 0.0.5, 0.0.6 + 0.0.10, 1.0.0 + 1.0.0, 1.0.1 + 1.0.1); `ruff`, `bandit`, `pip-audit`, coverage.
+- **Not executed:** the CircleCI and GitHub Actions pipelines (their files were not supplied), CodeQL, other Python versions (3.10, 3.11, 3.13, 3.14), Windows and macOS (permission and FIFO tests are skipped on Windows), network file systems, multi-process concurrency, the engine's own test suite.
+- **No `pyproject.toml`:** the dependency range, the `zstd` extra and the packaging were not checked; the entry point `nacl` was provided by the published 2.0.0 installed without its dependencies, with the source of this baseline first on the import path.
+- **tarfile CVE bypass not testable:** the 3.12.3 interpreter is older than the fixed 3.12.11, so the library emits `UnpatchedTarfileWarning` as designed; the 3.9.25 interpreter is patched and runs without it. The extraction results do not prove resistance to CVE-2025-4517 on 3.12.3.
+- **PyPI** (checked on 2026-12-20): naclfile 2.0.0 was published on 2026-12-17 with full provenance (Trusted Publishing); 1.0.1 shows "Loss of provenance", 1.0.0 full provenance.
+- **Changes made by this audit:** this report, `tests/test_audit_v6_limits.py`, the fix of the unstable test, the docstrings of NACL-6-05 and NACL-6-06, `README.md`, `SECURITY.md` and `CHANGELOG.md`. No other production code was modified. No historical report was modified.
 
 ---
 
