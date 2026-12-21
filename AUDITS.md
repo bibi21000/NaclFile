@@ -49,7 +49,7 @@ What was tested and held:
 - **Compatibility with the previous releases, run for real.** Files written by naclfile 0.0.1, 0.0.6, 1.0.0 and 1.0.1 (with the `cofferfile` of their time) are all read by the current code by default; `allow_legacy=False` refuses only the format 0 of the 0.0.x. The key derived by the published 1.0.0 and 1.0.1 for the three profiles is identical to the current one and to an independent libsodium call.
 - **Streaming.** Reading by blocks of 100, 8,888 and 65,536 bytes, in text mode, with `readlines()` and with `seek()` keeps a constant memory (0.5 MiB for 32 MiB) on `cofferfile` 2.0.2.
 - **Safe extraction.** 7 hostile tar members (traversal, escaping or absolute links, device, FIFO) write nothing outside the destination; set-id bits are cleared.
-- **No unstable test in the new file:** 7 runs under coverage, random order and `xdist` on two interpreters, plus mutations. One **pre-existing** test is unstable (NACL-6-04).
+- **Stability of the tests.** 7 runs of the whole suite under coverage, random order and `xdist` on two interpreters passed. Two tests proved unstable anyway: a **pre-existing** one (NACL-6-04) and one of the new ones, whose memory threshold was too tight and which failed once in the maintainer's CI (NACL-6-08). Both are fixed.
 
 ### 2. Severity summary
 
@@ -58,7 +58,7 @@ What was tested and held:
 | Critical | 0 | None established |
 | High | 0 | None established |
 | Medium | 2 | NACL-6-01 downgrade of the files written by 1.0.x without the key (cf. T-4 and v5-1 of TinkFile); NACL-6-02 the declared range allows `cofferfile` 2.0.0 and 2.0.1 |
-| Low | 2 | NACL-6-03 a writer dropped without `close()` is sealed or not depending on the garbage collector (engine); NACL-6-04 a pre-existing test fails about 3 % of the runs |
+| Low | 3 | NACL-6-03 a writer dropped without `close()` is sealed or not depending on the garbage collector (engine); NACL-6-04 a pre-existing test fails about 3 % of the runs; NACL-6-08 a memory threshold of the new tests was too tight (failed once in CI), fixed |
 | Informational | 3 | NACL-6-05 docstrings (U-1), fixed; NACL-6-06 the `max_chunk_size` arithmetic was undocumented, fixed; NACL-6-07 `derive()` errors for non-integer costs |
 
 ### 3. Status of the earlier findings
@@ -122,6 +122,13 @@ What was tested and held:
 - **Fixed in this pass:** a fixed text (a seeded vocabulary of 400 words) where level 19 wins by 17 %, with the same result under zstd 1.5.7 and 1.6.0; the assertion is now strict.
 - **Impact:** an intermittent red CI, which teaches to ignore failures.
 
+#### NACL-6-08 — Low — A memory threshold of the new tests failed once in the maintainer's CI
+
+- **Evidence:** the log of a CircleCI run (Python 3.12.16, pytest 9.2.0, `xdist` 3.9.0 with 2 workers, random order seed 724920, coverage) shows 512 tests passed and one failure: `test_reading_with_small_blocks_does_not_buffer_the_file[8888]` measured a peak of **2,461,641 bytes against a limit of 1 MiB** (the other memory test of the repository, whose limit is 3 MiB for a 4 MiB file, passed in the same run). Not reproduced: three runs with the same seed, the same plugin versions, 2 workers and coverage on Python 3.12.13 all passed. The peak of this read is 0.47 to 0.59 MiB with `cofferfile` 2.0.2 (0.87 MiB at most, once in 120 measurements), the same under coverage, and 6.3 to 10.7 MiB with the defective 2.0.1 (21 MiB for 8 MiB). The value of the CI is in neither regime: a spike of the process, not a leak.
+- **Cause:** `tracemalloc` counts what every thread of the process allocates, and I had set the limit at twice the usual peak. A test runner sending its reports, or a tracer, is enough to cross it. Whether the CI also runs a `cofferfile` other than 2.0.2 (for instance the `main` branch) could not be told: the log shows no versions.
+- **Fixed in this pass:** the file is 8 MiB, the limit is half of it (4 MiB, eight times the usual peak and three times below the defect on the smallest case), the smallest of 3 measurements is used, and the failure message lists the peaks. The tests still fail with `cofferfile` 2.0.1 for the three read sizes. `tests/conftest.py` now prints the versions of `cofferfile`, `naclfile`, `pynacl`, `pyzstd` and `coverage`, and where `cofferfile` was imported from, in the header of every run: if the CI fails again with a steady value, the log will say which engine it ran.
+- **Same pattern elsewhere:** my memory tests for TinkFile and for the engine (`test_audit_v5_limits.py`, `test_read_streaming.py`) had the same 1 MiB limit and are hardened the same way.
+
 #### NACL-6-05 — Informational — Docstrings of the public classes (U-1)
 
 - **Fixed in this pass:** the constructor docstrings of `NaclFile` and of the `zstd` class describe `secret_key` (32 bytes) and the name of the file object instead of a Fernet key and a gzip header; they document `allow_legacy`, `permissions` and the size of an encrypted chunk. Regenerate `docs/`.
@@ -150,18 +157,18 @@ Covered: exact size limits; exhaustive single-bit flips (every bit of a file is 
 1. **Require `cofferfile>=2.0.2,<3`** and release it (NACL-6-02).
 2. **Rewrite the files written by 1.0.x** (read with `allow_legacy=False`, write again) and consider `allow_legacy=False` as the default in the next major release (NACL-6-01).
 3. **Close writers** (`with` / `close()`); ask for a deterministic finalization in the engine (NACL-6-03).
-4. **Run the suite under coverage, in random order and in parallel in CI**, which is how NACL-6-03 and NACL-6-04 show; add a Python 3.9 job (3.9.25 passes: 513 tests).
+4. **Run the suite under coverage, in random order and in parallel in CI**, which is how NACL-6-03, NACL-6-04 and NACL-6-08 show, and keep the versions line of the header in the log; add a Python 3.9 job (3.9.25 passes: 513 tests).
 5. **Regenerate `docs/`** (docstrings changed) and rename the dated test files by topic (U-6).
 6. Check the type of the cost arguments of `derive()` (NACL-6-07).
 
 ### 8. Verification record and limitations
 
-- **Executed:** the whole suite (409 existing tests, 104 new) on Python 3.12.3 and 3.9.25; the fuzzing campaign and the measurements quoted above (scripts run from a scratch directory; the deterministic parts are in the test file); real writers from PyPI for five combinations of naclfile and cofferfile (0.0.1 + 0.0.3, 0.0.6 + 0.0.5, 0.0.6 + 0.0.10, 1.0.0 + 1.0.0, 1.0.1 + 1.0.1); `ruff`, `bandit`, `pip-audit`, coverage.
+- **Executed:** the whole suite (409 existing tests, 104 new) on Python 3.12.3, 3.12.13 (with the plugin versions of the CI log) and 3.9.25; the fuzzing campaign and the measurements quoted above (scripts run from a scratch directory; the deterministic parts are in the test file); real writers from PyPI for five combinations of naclfile and cofferfile (0.0.1 + 0.0.3, 0.0.6 + 0.0.5, 0.0.6 + 0.0.10, 1.0.0 + 1.0.0, 1.0.1 + 1.0.1); `ruff`, `bandit`, `pip-audit`, coverage.
 - **Not executed:** the CircleCI and GitHub Actions pipelines (their files were not supplied), CodeQL, other Python versions (3.10, 3.11, 3.13, 3.14), Windows and macOS (permission and FIFO tests are skipped on Windows), network file systems, multi-process concurrency, the engine's own test suite.
 - **No `pyproject.toml`:** the dependency range, the `zstd` extra and the packaging were not checked; the entry point `nacl` was provided by the published 2.0.0 installed without its dependencies, with the source of this baseline first on the import path.
 - **tarfile CVE bypass not testable:** the 3.12.3 interpreter is older than the fixed 3.12.11, so the library emits `UnpatchedTarfileWarning` as designed; the 3.9.25 interpreter is patched and runs without it. The extraction results do not prove resistance to CVE-2025-4517 on 3.12.3.
 - **PyPI** (checked on 2026-12-20): naclfile 2.0.0 was published on 2026-12-17 with full provenance (Trusted Publishing); 1.0.1 shows "Loss of provenance", 1.0.0 full provenance.
-- **Changes made by this audit:** this report, `tests/test_audit_v6_limits.py`, the fix of the unstable test, the docstrings of NACL-6-05 and NACL-6-06, `README.md`, `SECURITY.md` and `CHANGELOG.md`. No other production code was modified. No historical report was modified.
+- **Changes made by this audit:** this report, `tests/test_audit_v6_limits.py`, `tests/conftest.py` (versions in the header), the fix of the unstable test, the docstrings of NACL-6-05 and NACL-6-06, `README.md`, `SECURITY.md` and `CHANGELOG.md`. No other production code was modified. No historical report was modified.
 
 ---
 

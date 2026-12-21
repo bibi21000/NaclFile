@@ -635,36 +635,49 @@ def test_text_mode_with_multibyte_characters_split_across_chunks(tmp_path, chunk
         assert f.read() == text
 
 
-def _peak_of_small_reads(tmp_path, megabytes, read_size):
+def _peaks_of_small_reads(tmp_path, megabytes, read_size, attempts=3):
+    """The peak of the memory traced while a file is read by blocks of ``read_size``, ``attempts`` times.
+
+    tracemalloc counts what *every* thread of the process allocates: a test runner which sends its
+    reports (``xdist``) or a tracer can add a spike of a couple of MiB to one measurement. A real
+    leak shows in every attempt, a spike in one: the tests use the smallest peak.
+    """
     path = str(tmp_path / "stream.enc")
     block = os.urandom(1 << 20)
     with naclfile.open(path, "wb", secret_key=KEY) as f:
         for _ in range(megabytes):
             f.write(block)
-    gc.collect()
-    tracemalloc.start()
-    try:
-        total = 0
-        with naclfile.open(path, "rb", secret_key=KEY) as f:
-            while True:
-                piece = f.read(read_size)
-                if not piece:
-                    break
-                total += len(piece)
-        peak = tracemalloc.get_traced_memory()[1]
-    finally:
-        tracemalloc.stop()
-    return total, peak
+    peaks = []
+    for _ in range(attempts):
+        gc.collect()
+        tracemalloc.start()
+        try:
+            total = 0
+            with naclfile.open(path, "rb", secret_key=KEY) as f:
+                while True:
+                    piece = f.read(read_size)
+                    if not piece:
+                        break
+                    total += len(piece)
+            peaks.append(tracemalloc.get_traced_memory()[1])
+        finally:
+            tracemalloc.stop()
+        assert total == megabytes << 20
+    return peaks
 
 
 @pytest.mark.parametrize("read_size", [100, 8888, 65536])
 def test_reading_with_small_blocks_does_not_buffer_the_file(tmp_path, read_size):
     """cofferfile 2.0.2 (cofferfile 2.0.0 and 2.0.1 pulled 64 KiB of ciphertext at every read():
     memory proportional to the file and a quadratic time: 32 MiB with read(8888) took 8.7 s and
-    84 MiB). The reads of the README example must not grow with the file."""
-    total, peak = _peak_of_small_reads(tmp_path, 4, read_size)
-    assert total == 4 << 20
-    assert peak < (1 << 20)
+    84 MiB). The reads of the README example must not grow with the file.
+
+    Measured on a 4 MiB file: 0.5 MiB (0.9 at most) with 2.0.2, with or without coverage; 6.3 to
+    10.7 MiB with 2.0.1. The limit is half the file (8 MiB here), far from both.
+    """
+    megabytes = 8
+    peaks = _peaks_of_small_reads(tmp_path, megabytes, read_size)
+    assert min(peaks) < (megabytes << 20) // 2, [round(peak / 2 ** 20, 2) for peak in peaks]
 
 
 def test_seek_text_mode_and_readlines_do_not_buffer_the_file(tmp_path):
