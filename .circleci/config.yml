@@ -129,7 +129,7 @@ jobs:
       - run:
           name: pytest (lowest versions)
           command: |
-            pytest -n auto --ignore=tests/test_benchmark.py --random-order \
+            pytest -n 2 --ignore=tests/test_benchmark.py --random-order \
               --junitxml=test-results/pytest-min/junit.xml -o junit_family=legacy
       - store_test_results:
           path: test-results
