@@ -110,9 +110,9 @@ Look at https://github.com/bibi21000/CofferFile/blob/main/BENCHMARK.md.
   rewrite them with 2.x ([SECURITY.md](https://github.com/bibi21000/NaclFile/blob/main/SECURITY.md)).
 * Writing: use a `with` block or call `close()`. A file dropped without it is closed by the garbage
   collector: with `cofferfile` 2.1.0 it is aborted (`ResourceWarning`) and a reader reports it as truncated.
-* Requires `cofferfile` 2.0.2 or later; **2.1.0 or later is recommended** (interrupted and unclosed writers).
-* **Known issue**: with `naclfile.zstd`, `naclfile.tar` and text mode, an interrupted `close()` can leave a
-  partial file in place of the previous one, even with `atomic=True`. See *Known issues* in
+* Requires `cofferfile` 2.1.0 or later.
+* **Known issue**: in text mode, an interrupted `close()` can leave a partial file in place of the previous
+  one, even with `atomic=True`. See *Known issues* in
   [SECURITY.md](https://github.com/bibi21000/NaclFile/blob/main/SECURITY.md) for the workaround.
 * Extracting an untrusted tar archive needs Python 3.10.22, 3.11.17, 3.12.15, 3.13.16, 3.14.9 or later
   (CVE-2025-4517, CVE-2026-82049 and others). Python 3.9 has no upstream fix.

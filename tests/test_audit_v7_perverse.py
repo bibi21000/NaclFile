@@ -9,7 +9,7 @@ Conventions (as in the audit v6.0)
 * plain tests pin a guarantee;
 * ``known_risk`` tests characterize a behaviour reported as a risk;
 * ``xfail(strict=True)`` tests state the desired behaviour of an OPEN finding: remove the
-  marker when the finding is fixed (``naclfile-2.1.0-v7-fixes.patch`` does it).
+  marker when the finding is fixed.
 
 Run only these tests: ``pytest tests/test_audit_v7_perverse.py --no-cov``.
 """

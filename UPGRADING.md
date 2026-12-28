@@ -19,8 +19,8 @@ Three independent things are versioned:
 
 ### In 2.1 (coming from 2.0.x)
 
-Same file format and same keys: nothing to rewrite. Upgrade `cofferfile` too
-(`pip install -U "cofferfile>=2.1.0"`). With it:
+Same file format and same keys: nothing to rewrite. `cofferfile` 2.1.0 or later
+is now required (`pip` upgrades it). With it:
 
 * a writer which is not closed is aborted: make sure every writer is in a
   `with` block or calls `close()`;
@@ -29,8 +29,9 @@ Same file format and same keys: nothing to rewrite. Upgrade `cofferfile` too
 * more Python versions raise `UnpatchedTarfileWarning` on extraction (if your
   tests turn warnings into errors, upgrade Python).
 
-Read *Known issues* in [SECURITY.md](SECURITY.md) before relying on `atomic=True`
-with `zstd`, `tar` or text mode.
+An exception during `close()` now leaves `zstd` and `tar` files unsealed (and
+discards an `atomic=True` write). Read *Known issues* in [SECURITY.md](SECURITY.md)
+before relying on `atomic=True` in text mode.
 
 ### In 2.0 (coming from 1.0.x)
 

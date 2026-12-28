@@ -20,15 +20,18 @@ First release on PyPI since 2.0.0: it also brings the changes listed under 2.0.1
 
 ### Changed
 
-- With `cofferfile` 2.1.0 installed (recommended; the requirement is still `>=2.0.2,<3`): a writer dropped without `close()` is aborted with a `ResourceWarning`; after a failed write the file is not sealed and `close()` raises `OSError`; `allow_legacy`, `allow_weak` and `unsafe` must be `bool` (`TypeError`); the `UnpatchedTarfileWarning` thresholds are raised to Python 3.10.22, 3.11.17, 3.12.15, 3.13.16 and 3.14.9, and Python 3.9 always warns.
+- **Requires `cofferfile` 2.1.0 or later** (NACL-7-02). With it: a writer dropped without `close()` is aborted with a `ResourceWarning`; after a failed write the file is not sealed and `close()` raises `OSError`; `allow_legacy`, `allow_weak` and `unsafe` must be `bool` (`TypeError`); the `UnpatchedTarfileWarning` thresholds are raised to Python 3.10.22, 3.11.17, 3.12.15, 3.13.16 and 3.14.9, and Python 3.9 always warns.
+
+### Fixed
+
+- **`naclfile.zstd` and `naclfile.tar`: an interrupted `close()` no longer seals a partial file**, nor replaces the previous one with `atomic=True`: the file is aborted (NACL-7-01).
+- `tar`: an exception in a `with` block closes the file at once (NACL-7-04).
+- `tar`: the options of `tarfile` (`format`, `dereference`, `errorlevel`, `pax_headers`...) no longer raise `TypeError` (NACL-7-05).
+- `zstd` and `tar`: `write_buffer_size` is accepted (NACL-7-06).
 
 ### Known issues
 
-See `AUDITS.md` (v7.0) and `SECURITY.md`, *Known issues*.
-
-- **`naclfile.zstd` and `naclfile.tar`: an interrupted `close()` can replace a good file with a partial one, even with `atomic=True`** (NACL-7-01).
-- Text mode: the same, possibly without any error when reading (NACL-7-03, engine).
-- `tar`: the file stays open after an exception in a `with` block; `tarfile` options and `write_buffer_size` (also in `zstd`) raise `TypeError` (NACL-7-04 to 7-06).
+- Text mode: an interrupted `close()` can leave a partial or empty file, even with `atomic=True` (NACL-7-03, in `cofferfile`). See `SECURITY.md`, *Known issues*.
 
 ### Documentation
 

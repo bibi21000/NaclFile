@@ -38,6 +38,19 @@ Findings of the engine are referenced here by their IDs (`F-n` for report v1.0,
 | **New tests** | `tests/test_audit_v7_perverse.py` |
 | **Code changes** | **None.** A proposed fix is delivered apart (`naclfile-2.1.0-v7-fixes.patch`), not applied |
 
+### Status update before the 2.1.0 release (2026-12-28)
+
+The maintainer applied the proposed patch and supplied the licence file. **The report below describes the tree before these changes.**
+
+| ID | Status in the release sources |
+|---|---|
+| NACL-7-01, 7-02, 7-04, 7-05, 7-06 | **Fixed** |
+| NACL-7-03 | **Open** (engine) |
+| NACL-7-07 to 7-10 | Open, documented |
+| NACL-7-11 | Licence file present; the other points are open |
+
+Re-run on the release sources, `cofferfile` 2.1.0: **579 passed, 2 xfailed** (NACL-7-03) on Python 3.12.3 and 3.9.25; line coverage of `naclfile/` 100 % (3.12).
+
 ### 1. Executive summary
 
 **Verdict: no confidentiality or authentication break was found. One high-severity robustness defect affects `naclfile.zstd` and `naclfile.tar`: an interrupted `close()` can destroy the previous version of a file even with `atomic=True`. Fix it before releasing 2.1.0.**
