@@ -4,6 +4,7 @@
 __author__ = 'bibi21000 aka Sébastien GALLET'
 __email__ = 'bibi21000@gmail.com'
 
+import io
 import tarfile
 
 from cofferfile import AbortOnErrorMixin, SafeExtractionMixin, _open_cls
@@ -32,6 +33,10 @@ class TarFile(AbortOnErrorMixin, SafeExtractionMixin, tarfile.TarFile):
         verify_append = kwargs.pop('verify_append', True)
         permissions = kwargs.pop('permissions', None)
         nofollow = kwargs.pop('nofollow', False)
+        if mode.startswith(('w', 'x')):
+            # Opening truncates the file: try the tarfile arguments on a scratch
+            # buffer first, so that a bad one destroys nothing
+            tarfile.TarFile(fileobj=io.BytesIO(), mode=mode.replace('b', ''), **kwargs).close()
         self.nacl_file = ZstdNaclFile(name, mode, fileobj=fileobj,
             secret_key=secret_key, level_or_option=level_or_option,
                 zstd_dict=zstd_dict, chunk_size=chunk_size, **kwargs,
@@ -41,7 +46,11 @@ class TarFile(AbortOnErrorMixin, SafeExtractionMixin, tarfile.TarFile):
         try:
             super().__init__(fileobj=self.nacl_file, mode=mode.replace('b', ''), **kwargs)
 
-        except Exception:
+        except BaseException:
+            # Never seal or commit a half built file. Not for a plain append:
+            # aborting it would leave the existing file without its end marker
+            if atomic or not mode.startswith('a'):
+                self.nacl_file.abort()
             self.nacl_file.close()
             raise
 

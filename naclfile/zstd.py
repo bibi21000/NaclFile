@@ -3,6 +3,8 @@
 __author__ = 'bibi21000 aka Sébastien GALLET'
 __email__ = 'bibi21000@gmail.com'
 
+import io
+
 import pyzstd
 from cofferfile import AbortOnErrorMixin, _open_cls
 from cofferfile.zstd import clean_level_or_option
@@ -61,6 +63,12 @@ class NaclFile(AbortOnErrorMixin, pyzstd.ZstdFile):
         verify_append = kwargs.pop('verify_append', True)
         permissions = kwargs.pop('permissions', None)
         nofollow = kwargs.pop('nofollow', False)
+        if not mode.startswith('r'):
+            # Opening truncates the file: try the zstd arguments on a scratch
+            # buffer first, so that a bad one destroys nothing
+            pyzstd.ZstdFile(io.BytesIO(), mode=mode, zstd_dict=zstd_dict,
+                level_or_option=clean_level_or_option(level_or_option, mode=mode),
+                **kwargs).close()
         self.nacl_file = _NaclFile(filename, mode, fileobj=fileobj,
             secret_key=secret_key, chunk_size=chunk_size, **kwargs,
             format_version=format_version, allow_legacy=allow_legacy, max_chunk_size=max_chunk_size,
@@ -69,7 +77,11 @@ class NaclFile(AbortOnErrorMixin, pyzstd.ZstdFile):
         try:
             super().__init__(self.nacl_file, zstd_dict=zstd_dict,
                 level_or_option=clean_level_or_option(level_or_option, mode=mode), mode=mode, **kwargs)
-        except Exception:
+        except BaseException:
+            # Never seal or commit a half built file. Not for a plain append:
+            # aborting it would leave the existing file without its end marker
+            if atomic or not mode.startswith('a'):
+                self.nacl_file.abort()
             self.nacl_file.close()
             raise
 

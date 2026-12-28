@@ -7,6 +7,21 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 
 ## [Unreleased]
 
+
+## [2.0.1] - 2026/12/21
+
+### Fixed
+
+- **A bad zstd or tar option no longer empties the existing file**, with or without `atomic=True` (found by the
+  `cofferfile` audit v8.0, v8-C-2). The options of a `w` or `x` opening are tried on a scratch buffer before
+  the file is opened, and a constructor which fails later calls `abort()` before `close()`.
+
+### Fixed
+
+- **A bad zstd or tar option no longer empties the existing file**, with or without `atomic=True` (found by the
+  `cofferfile` audit v8.0, v8-C-2). The options of a `w` or `x` opening are tried on a scratch buffer before
+  the file is opened, and a constructor which fails later calls `abort()` before `close()`.
+
 ### Added
 
 - `AUDITS.md`: report v6.0 (dynamic audit: fuzzing of the container, boundary tests, compatibility with the files written by the previous releases, the dependency on the engine).
@@ -30,6 +45,7 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 
 - `SECURITY.md` and `README.md`: the guarantees on the order, the number and the end of the chunks do not hold at stream boundaries while `allow_legacy=True` (the default); how to find and rewrite the files of 1.0.x; `max_chunk_size` must be at least `chunk_size + 98`; a writer must be closed (`with` or `close()`: the order in which the garbage collector finalizes a file dropped without it is not fixed, audit NACL-6-03); the engine must be 2.0.2 or later.
 - `SECURITY.md`: the link to the upgrade notes points to the `UPGRADING.md` of this repository.
+
 
 ## [2.0.0] - 2026/12/17
 
