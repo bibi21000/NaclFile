@@ -13,7 +13,7 @@ maintainers = [
 packages = ["naclfile"]
 dependencies = [
   "PyNaCl",
-  "cofferfile>=2.0.2,<3",
+  "cofferfile>=2.1.0,<3",
 ]
 classifiers = [
   # How mature is this project? Common values are

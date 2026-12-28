@@ -8,13 +8,35 @@ and this project adheres to [Semantic Versioning](http://semver.org/).
 ## [Unreleased]
 
 
+## [2.1.0] - 2026/12/28
+
+First release on PyPI since 2.0.0: it also brings the changes listed under 2.0.1.
+
+### Added
+
+- `tests/test_constructor_failure.py`: a bad `zstd` or `tar` option leaves the existing file alone.
+- `tests/test_audit_v7_perverse.py`: an interruption sweep (an exception raised on every line of a write), every truncation and a flipped bit in every byte of `zstd` and `tar` files, one-byte-per-call sources and sinks. Open findings are `xfail(strict=True)`.
+- `AUDITS.md`: report v7.0.
+
+### Changed
+
+- With `cofferfile` 2.1.0 installed (recommended; the requirement is still `>=2.0.2,<3`): a writer dropped without `close()` is aborted with a `ResourceWarning`; after a failed write the file is not sealed and `close()` raises `OSError`; `allow_legacy`, `allow_weak` and `unsafe` must be `bool` (`TypeError`); the `UnpatchedTarfileWarning` thresholds are raised to Python 3.10.22, 3.11.17, 3.12.15, 3.13.16 and 3.14.9, and Python 3.9 always warns.
+
+### Known issues
+
+See `AUDITS.md` (v7.0) and `SECURITY.md`, *Known issues*.
+
+- **`naclfile.zstd` and `naclfile.tar`: an interrupted `close()` can replace a good file with a partial one, even with `atomic=True`** (NACL-7-01).
+- Text mode: the same, possibly without any error when reading (NACL-7-03, engine).
+- `tar`: the file stays open after an exception in a `with` block; `tarfile` options and `write_buffer_size` (also in `zstd`) raise `TypeError` (NACL-7-04 to 7-06).
+
+### Documentation
+
+- `SECURITY.md`: supported versions, known issues. `README.md` and `UPGRADING.md`: 2.1 notes.
+- The duplicated *Fixed* section of 2.0.1 is removed.
+
+
 ## [2.0.1] - 2026/12/21
-
-### Fixed
-
-- **A bad zstd or tar option no longer empties the existing file**, with or without `atomic=True` (found by the
-  `cofferfile` audit v8.0, v8-C-2). The options of a `w` or `x` opening are tried on a scratch buffer before
-  the file is opened, and a constructor which fails later calls `abort()` before `close()`.
 
 ### Fixed
 

@@ -33,13 +33,15 @@ class TarFile(AbortOnErrorMixin, SafeExtractionMixin, tarfile.TarFile):
         verify_append = kwargs.pop('verify_append', True)
         permissions = kwargs.pop('permissions', None)
         nofollow = kwargs.pop('nofollow', False)
-        if mode.startswith(('w', 'x')):
-            # Opening truncates the file: try the tarfile arguments on a scratch
-            # buffer first, so that a bad one destroys nothing
-            tarfile.TarFile(fileobj=io.BytesIO(), mode=mode.replace('b', ''), **kwargs).close()
+        # What is left in kwargs is for tarfile, except the options of the encrypted file
+        nacl_options = {key: kwargs.pop(key) for key in ('write_buffer_size',) if key in kwargs}
+        if not mode.startswith('r'):
+            # Opening truncates (or extends) the file: try the tarfile arguments on a
+            # scratch buffer first, so that a bad one destroys nothing
+            tarfile.TarFile(fileobj=io.BytesIO(), mode='w', **kwargs).close()
         self.nacl_file = ZstdNaclFile(name, mode, fileobj=fileobj,
             secret_key=secret_key, level_or_option=level_or_option,
-                zstd_dict=zstd_dict, chunk_size=chunk_size, **kwargs,
+                zstd_dict=zstd_dict, chunk_size=chunk_size, **nacl_options,
             format_version=format_version, allow_legacy=allow_legacy, max_chunk_size=max_chunk_size,
             atomic=atomic, verify_append=verify_append,
             permissions=permissions, nofollow=nofollow)
@@ -56,11 +58,24 @@ class TarFile(AbortOnErrorMixin, SafeExtractionMixin, tarfile.TarFile):
 
     def close(self):
         """Close the TarZstdNaclFile"""
+        done = False
         try:
             super().close()
-
+            done = True
         finally:
             if self.nacl_file is not None:
+                if not done:
+                    # The end of the archive is not written: never seal, never commit
+                    self.nacl_file.abort()
+                self.nacl_file.close()
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        try:
+            return super().__exit__(exc_type, exc_value, traceback)
+        finally:
+            # On an exception tarfile marks the archive closed without closing
+            # the file object: release it (it is already aborted)
+            if exc_type is not None:
                 self.nacl_file.close()
 
     def __repr__(self):

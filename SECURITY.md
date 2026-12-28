@@ -4,10 +4,20 @@
 
 | Version | Supported |
 | ------- | --------- |
-| 2.0.x   | yes: security fixes are released as 2.0.y |
+| 2.1.x   | yes: security fixes are released as 2.1.y |
+| 2.0.x   | **no**: upgrade to 2.1 (same file format) |
 | < 2.0   | **no**: upgrade. The files written by 1.0.x stay readable, but read them with `allow_legacy=False` and rewrite them (see *Legacy files* below and [UPGRADING.md](https://github.com/bibi21000/NaclFile/blob/main/UPGRADING.md)) |
 
-The engine must be `cofferfile` **2.0.2 or later**: 2.0.0 and 2.0.1 read by small blocks in a time quadratic in the size of the file, accept any `permissions` (`-1` creates a file with the mode `0o7777`) and do not refuse a modified reserved word of the chunk header.
+Use `cofferfile` **2.1.0 or later**. 2.0.2 is still accepted by the requirements, but it can commit a partial file when a write is interrupted and it may seal a writer which was never closed. The minimum is 2.0.2 because 2.0.0 and 2.0.1 read by small blocks in a time quadratic in the size of the file, accept any `permissions` (`-1` creates a file with the mode `0o7777`) and do not refuse a modified reserved word of the chunk header.
+
+## Known issues
+
+Open in 2.1.0 (details in [AUDITS.md](AUDITS.md), report v7.0):
+
+* **Interrupted `close()` (NACL-7-01, `naclfile.zstd` and `naclfile.tar`).** If Ctrl-C, a signal handler which raises, `MemoryError` or a compressor error happens during `close()`, the partial data is sealed and, with `atomic=True`, **replaces the previous file**. A tar archive damaged this way can be read without error.
+* **Text mode (NACL-7-03).** The same in `"wt"` mode, including the plain layer, where the file can be read back as empty without error.
+* Workaround for both: write to a staging name and `os.replace()` it over the destination only after the `with` block ended without exception (`fsync` it first if you need durability). Do not rely on `atomic=True` alone in these two cases.
+* **No locking**: two processes appending to the same file make it unreadable.
 
 ## Reporting a vulnerability
 
@@ -80,15 +90,16 @@ Things to do on your side:
   `max_chunk_size=1024 * 1024`) when you open files you do not trust and know the
   `chunk_size` they were written with: an encrypted chunk is **98 bytes bigger** than the data it
   holds, so the cap must be at least `chunk_size + 98`. Combine it with `allow_legacy=False`.
-* **Close what you write.** Use a `with` block or call `close()`. A file dropped without it is
-  closed by the garbage collector, in no fixed order: it may be left without its end-of-stream
-  marker (and with the last data not written), and a reader then reports it as truncated (finding
+* **Close what you write.** Use a `with` block or call `close()`. With `cofferfile` 2.1.0 a writer
+  dropped without it is aborted (`ResourceWarning`): a reader reports the file as truncated, and an
+  `atomic=True` write is discarded. With 2.0.x the result depends on the garbage collector (finding
   NACL-6-03).
-* **tar archives.** `extract()` and `extractall()` use the `data` filter of
-  `tarfile`, which was bypassable (CVE-2025-4517 and related CVEs) before Python
-  3.9.23, 3.10.18, 3.11.13, 3.12.11 and 3.13.4. Run a patched Python when you
-  extract an archive you do not fully trust. Where the interpreter has no extraction
-  filter at all, `UnsafeExtractionError` is raised.
+* **tar archives.** `extract()` and `extractall()` use the `data` filter of `tarfile`, which has
+  had several bypasses (CVE-2025-4517, CVE-2026-82049 and others). Use Python 3.10.22, 3.11.17,
+  3.12.15, 3.13.16, 3.14.9 or later to extract an archive you do not fully trust. Python 3.9 has no
+  upstream fix. These thresholds are those of `cofferfile` 2.1.0, which warns below them. Where the
+  interpreter has no extraction filter at all, `UnsafeExtractionError` is raised. The filter does not
+  limit the number or size of the members.
 * **Permissions.** New files are created with mode 0600; `permissions` is `None` or an `int` from 0
   to `0o777` (`ValueError` otherwise); `atomic=True` writes a temporary file in the destination
   directory and renames it when the file is closed, and the umask applies to an explicit

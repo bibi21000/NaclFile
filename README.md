@@ -17,6 +17,7 @@ look at PyCoffer : https://github.com/bibi21000/PyCoffer.
 
 ```
     pip install naclfile
+    pip install "naclfile[zstd]"    # for naclfile.zstd and naclfile.tar
 ```
 
 ## Create your encryption key
@@ -108,10 +109,14 @@ Look at https://github.com/bibi21000/CofferFile/blob/main/BENCHMARK.md.
   altered without the key when read with the default settings. Read them with `allow_legacy=False` and
   rewrite them with 2.x ([SECURITY.md](https://github.com/bibi21000/NaclFile/blob/main/SECURITY.md)).
 * Writing: use a `with` block or call `close()`. A file dropped without it is closed by the garbage
-  collector, in no fixed order: it may be left without its end-of-stream marker (and with the last data not
-  written), and a reader then reports it as truncated.
-* Requires `cofferfile` 2.0.2 or later (reading by small blocks, `permissions`, reserved header words).
-* Extracting an untrusted tar archive needs a patched Python (3.9.23, 3.10.18, 3.11.13, 3.12.11,
-  3.13.4 or later): the `tarfile` filters could be bypassed before (CVE-2025-4517 and related).
+  collector: with `cofferfile` 2.1.0 it is aborted (`ResourceWarning`) and a reader reports it as truncated.
+* Requires `cofferfile` 2.0.2 or later; **2.1.0 or later is recommended** (interrupted and unclosed writers).
+* **Known issue**: with `naclfile.zstd`, `naclfile.tar` and text mode, an interrupted `close()` can leave a
+  partial file in place of the previous one, even with `atomic=True`. See *Known issues* in
+  [SECURITY.md](https://github.com/bibi21000/NaclFile/blob/main/SECURITY.md) for the workaround.
+* Extracting an untrusted tar archive needs Python 3.10.22, 3.11.17, 3.12.15, 3.13.16, 3.14.9 or later
+  (CVE-2025-4517, CVE-2026-82049 and others). Python 3.9 has no upstream fix.
+* A tar archive can not be appended to, and reading it needs a seekable source.
+* `close()` also closes the file object you passed in.
 
 Look at documentation : https://bibi21000.github.io/NaclFile/

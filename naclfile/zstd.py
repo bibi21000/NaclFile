@@ -63,6 +63,8 @@ class NaclFile(AbortOnErrorMixin, pyzstd.ZstdFile):
         verify_append = kwargs.pop('verify_append', True)
         permissions = kwargs.pop('permissions', None)
         nofollow = kwargs.pop('nofollow', False)
+        # Option of the encrypted file only, unknown to pyzstd
+        nacl_options = {key: kwargs.pop(key) for key in ('write_buffer_size',) if key in kwargs}
         if not mode.startswith('r'):
             # Opening truncates the file: try the zstd arguments on a scratch
             # buffer first, so that a bad one destroys nothing
@@ -70,7 +72,7 @@ class NaclFile(AbortOnErrorMixin, pyzstd.ZstdFile):
                 level_or_option=clean_level_or_option(level_or_option, mode=mode),
                 **kwargs).close()
         self.nacl_file = _NaclFile(filename, mode, fileobj=fileobj,
-            secret_key=secret_key, chunk_size=chunk_size, **kwargs,
+            secret_key=secret_key, chunk_size=chunk_size, **kwargs, **nacl_options,
             format_version=format_version, allow_legacy=allow_legacy, max_chunk_size=max_chunk_size,
             atomic=atomic, verify_append=verify_append,
             permissions=permissions, nofollow=nofollow)
@@ -91,10 +93,15 @@ class NaclFile(AbortOnErrorMixin, pyzstd.ZstdFile):
 
 
     def close(self):
+        done = False
         try:
             super().close()
+            done = True
         finally:
             if self.nacl_file is not None:
+                if not done:
+                    # The zstd frame is not complete: never seal, never commit
+                    self.nacl_file.abort()
                 self.nacl_file.close()
 
 def open(filename, mode="rb", secret_key=None,

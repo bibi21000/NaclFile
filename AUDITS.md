@@ -8,17 +8,147 @@ compared over time.
 The shared engine (`cofferfile`) has the master report, with the cross-project
 summary of all findings: [CofferFile/AUDITS.md](https://github.com/bibi21000/CofferFile/blob/main/AUDITS.md).
 Findings of the engine are referenced here by their IDs (`F-n` for report v1.0,
-`v2-C-n` for report v2.0); findings specific to this wrapper use `NACL-4-nn` (report v4.0) and `NACL-6-nn` (report v6.0). Sibling reports: [CofferFile (engine)](https://github.com/bibi21000/CofferFile/blob/main/AUDITS.md) · [AesFile](https://github.com/bibi21000/AesFile/blob/main/AUDITS.md) · [FernetFile](https://github.com/bibi21000/FernetFile/blob/main/AUDITS.md) · [TinkFile](https://github.com/bibi21000/TinkFile/blob/main/AUDITS.md).
+`v2-C-n` for report v2.0); findings specific to this wrapper use `NACL-4-nn` (report v4.0) and `NACL-6-nn` (report v6.0) and `NACL-7-nn` (report v7.0). Sibling reports: [CofferFile (engine)](https://github.com/bibi21000/CofferFile/blob/main/AUDITS.md) · [AesFile](https://github.com/bibi21000/AesFile/blob/main/AUDITS.md) · [FernetFile](https://github.com/bibi21000/FernetFile/blob/main/AUDITS.md) · [TinkFile](https://github.com/bibi21000/TinkFile/blob/main/AUDITS.md).
 
 | Report | Date | Auditor | Agent / version |
 |---|---|---|---|
-| **v6.0** (below, first) | 2026-12-20 | Claude (Anthropic) | Claude Sonnet 5.5 |
+| **v7.0** (below, first) | 2026-12-28 | Claude (Anthropic) | Claude Sonnet 5.6 |
+| v6.0 | 2026-12-20 | Claude (Anthropic) | Claude Sonnet 5.5 |
 | v5.0 | 2026-12-17 | Claude (Anthropic) | Claude Sonnet 5.5 |
 | Remediation addendum | 2026-12-17 | OpenAI | GPT-6 (ChatGPT) |
 | v4.0 | 2026-12-17 | OpenAI | GPT-6 (ChatGPT) |
 | v3.0 | 2026-12-12 | OpenAI | GPT-6 (ChatGPT) |
 | v2.0 | 2026-12-12 | Claude (Anthropic) | Claude Sonnet 5.5 |
 | v1.0 | 2026-12-12 | Vibe Code (Mistral AI) | zai-glm-5-3-flash-vibe-free |
+
+---
+
+## Report v7.0 — 2026-12-28
+
+| Field | Value |
+|---|---|
+| **Report version** | 7.0 — security and robustness audit of the 2.1.0 release candidate (source review, fault injection, interruption sweep) |
+| **Date** | 2026-12-28 |
+| **Auditor** | Claude (Anthropic) |
+| **Agent / model version** | Claude Sonnet 5.6 |
+| **Reviewed baseline** | `src.zip` supplied by the maintainer: working tree of NaclFile 2.1.0 (no git metadata, so no commit hash). `.circleci/`, `.github/`, `LICENSE` and the generated `docs/` were not in the archive and were not reviewed |
+| **Scope** | `naclfile` (`__init__`, `tar`, `zstd`, 167 statements), the engine `cofferfile` 2.1.0 and 2.0.2 as reached through it, `pyzstd` 0.20.1 and 0.18.0, packaging, documentation, existing tests |
+| **Runtime** | Linux, Python 3.12.3 (both engines) and 3.9.25 (2.1.0) |
+| **Results** | 3.12, engine 2.1.0: **565 passed, 16 xfailed** (open findings), also in random order under `xdist`; line coverage of `naclfile/` 100 %. 3.9: same counts. Engine 2.0.2: only the new v7 file was run at the end (18 passed, 5 skipped, 17 xfailed). `ruff` (on `naclfile/` and the new test file) and `bandit` clean. `python -m build` and `twine check --strict` pass |
+| **New tests** | `tests/test_audit_v7_perverse.py` |
+| **Code changes** | **None.** A proposed fix is delivered apart (`naclfile-2.1.0-v7-fixes.patch`), not applied |
+
+### 1. Executive summary
+
+**Verdict: no confidentiality or authentication break was found. One high-severity robustness defect affects `naclfile.zstd` and `naclfile.tar`: an interrupted `close()` can destroy the previous version of a file even with `atomic=True`. Fix it before releasing 2.1.0.**
+
+| Severity | Count | IDs |
+|---|---:|---|
+| Critical | 0 | — |
+| High | 1 | NACL-7-01 |
+| Medium | 2 | NACL-7-02, NACL-7-03 |
+| Low | 4 | NACL-7-04 to NACL-7-07 |
+| Informational | 4 | NACL-7-08 to NACL-7-11 |
+
+### 2. Findings
+
+#### NACL-7-01 — High — `zstd` and `tar` writers seal and commit a partial file when `close()` is interrupted
+
+`zstd.NaclFile.close()` and `TarFile.close()` call `self.nacl_file.close()` in a `finally`, without `abort()`. When the compressor or `tarfile` raises (Ctrl-C, a signal handler which raises, `MemoryError`, an error of the compressor), the encrypted stream is still sealed with its end marker and, with `atomic=True`, renamed over the destination.
+
+* Reproduced **without any mock**: 7 MB written at zstd level 19 with `nbWorkers=1`, a `SIGALRM` handler raising 50 ms after `close()` started. 3 runs out of 3: the good file was replaced by a 130-byte file which `NaclFile.verify()` accepts as complete and which the zstd reader rejects (`EOFError`).
+* **Silent variant (tar)**: when the failure happens while `tarfile` writes its end blocks, the committed archive is read without any error.
+* Without `atomic=True` the incomplete file is also sealed instead of being reported as truncated.
+* A failure of the output itself (`ENOSPC` on the underlying file) is handled correctly by the engine: the previous file is kept.
+
+Fix (in the patch): `abort()` the encrypted file when the wrapper's `super().close()` did not return.
+
+Workaround until then: write to a staging name and rename it yourself, only if nothing was raised (add an `fsync` if you need durability):
+
+```python
+with naclfile.zstd.open(path + ".new", "wb", secret_key=key) as f:
+    f.write(data)
+os.replace(path + ".new", path)   # not reached if anything raised
+```
+
+#### NACL-7-02 — Medium — The declared range accepts `cofferfile` 2.0.2, which commits partial writes
+
+`pyproject.toml` requires `cofferfile>=2.0.2,<3`. With 2.0.2 the interruption sweep (§3) also breaks the **plain binary** layer (3 interruption points leave a readable empty file), a writer dropped without `close()` can be sealed (NACL-6-03), `allow_legacy="False"` is taken as `True`, and the list of unpatched `tarfile` versions is out of date. 2.1.0 fixes these. Recommendation (in the patch): require `cofferfile>=2.1.0,<3`.
+
+#### NACL-7-03 — Medium (engine) — Text mode: an interrupted `close()` commits an empty or partial file
+
+`io.TextIOWrapper.close()` closes its buffer even when flushing the pending text failed. The buffer is then sealed and, with `atomic=True`, committed. In the plain layer the result is **silent**: the previous file is replaced by a file which reads back as empty. The code is `cofferfile._TextFile`: report it to CofferFile. The staging-name workaround above applies.
+
+#### NACL-7-04 — Low — An exception in a `tar` `with` block leaves the file open
+
+`tarfile.TarFile.__exit__` marks the archive closed without calling `close()` when an exception is raised. The descriptor stays open, and with `atomic=True` the `.coffer-*.tmp` file stays on disk, until the object is garbage collected (`ResourceWarning`). Nothing is committed. Fix in the patch.
+
+#### NACL-7-05 — Low — The `tar` layer rejects the options of `tarfile`
+
+`format`, `dereference`, `errorlevel`, `ignore_zeros`, `tarinfo`, `debug` and `pax_headers` raise `TypeError`, because `**kwargs` is also handed to `pyzstd.ZstdFile`. It fails before the file is touched. Fix in the patch.
+
+#### NACL-7-06 — Low — `write_buffer_size` is rejected by the `zstd` and `tar` layers
+
+Same cause. Fix in the patch.
+
+#### NACL-7-07 — Low — The KDF floor is not per algorithm
+
+`derive(algo="argon2i", ops=3, mem=256 MiB)` is accepted without `allow_weak=True`, below the 8 passes of the only argon2i profile: the floor is the minimum over all profiles. Defaults are not affected. Not fixed: refusing it would break callers who use it. Decide for 3.0.
+
+#### NACL-7-08 to NACL-7-11 — Informational
+
+* **7-08**: `close()` also closes a file object supplied by the caller, unlike `gzip`, `bz2`, `lzma` and `tarfile`. Changing it would be a behaviour change.
+* **7-09**: a `tar` archive needs a seekable source (no pipe or socket), and appending to it is not supported (`UnsupportedOperation`, the archive is left untouched).
+* **7-10**: no lock: two concurrent appenders make the file unreadable (detected, `IntegrityError`). Archiving the directory of an `atomic=True` archive includes its temporary file.
+* **7-11**: `zstd.NaclFile(mode=None)` raises `AttributeError`; a password with a lone surrogate raises `UnicodeEncodeError`, whose `object` attribute holds the password (beware of error reporting tools); the `test` extra does not list `pyzstd`; `[project] packages` is not a standard key; the sdist has no licence file (none was in the archive: check the repository).
+
+### 3. The interruption sweep
+
+A write is replayed once for every Python line it executes in `naclfile`, `cofferfile`, `pyzstd` and `tarfile`, raising a `BaseException` on that line. After each replay an `atomic=True` destination must hold the old or the new content. Lines of `__del__` are excluded (Python swallows exceptions there).
+
+Violations / interruption points (whole `with` block, Python 3.12, `pyzstd` 0.20.1):
+
+| Layer | engine 2.0.2 | engine 2.1.0 | 2.1.0 + patch |
+|---|---:|---:|---:|
+| plain | 3 / 304 | 0 / 330 | 0 / 330 |
+| plain, text | 78 / 333 | 13 / 376 | 13 / 376 |
+| zstd | 53 / 471 | 26 / 512 | 0 / 519 |
+| zstd, text | 114 / 567 | 50 / 632 | 24 / 639 |
+| tar | 77 / 955 | 23 / 1011 | 0 / 1026 |
+
+The sweep injects one interruption per run. It does not cover interruptions inside C code, two successive interruptions, or `SIGKILL` and power loss.
+
+### 4. What held
+
+* Every truncation length and one flipped bit in every byte of a `zstd` and of a `tar` file are detected with `allow_legacy=False`.
+* `tarfile` stops at its end blocks, yet a missing end marker is still reported in every case tried (9 size sets, 4 chunk sizes).
+* Sources and sinks moving one byte per call lose nothing.
+* A writer dropped without `close()` does not replace the file (engine 2.1.0).
+* Previous suite: all tests pass with `cofferfile` 2.1.0.
+
+### 5. Earlier findings
+
+| ID | Status |
+|---|---|
+| NACL-6-01 | **Open by design**: `allow_legacy=True` is still the default. Consider changing it in 3.0 |
+| NACL-6-02 | Fixed in 2.0.1 for 2.0.0 / 2.0.1; the same problem now applies to 2.0.2 (NACL-7-02) |
+| NACL-6-03 | Fixed by `cofferfile` 2.1.0, only if it is the installed version |
+| NACL-4-02, NACL-4-03 | Unchanged, documented |
+| NACL-4-04, U-2, U-3 | Not reviewed (CI files not supplied) |
+
+### 6. Supply chain
+
+`pip-audit` reported advisories for the `pip` of the test environment only; it could not audit the local `naclfile`. `PyNaCl` and `pyzstd` have no lower bound. Python 3.9 is end of life and has no upstream fix for the 2026 `tarfile` advisories (for example CVE-2026-82049): do not extract untrusted archives with it. PyPI's latest `naclfile` is 2.0.0: 2.0.1 was not published there.
+
+### 7. Recommendations, in order
+
+1. Apply the patch (NACL-7-01, 7-02, 7-04, 7-05, 7-06), then re-run the tests and update `SECURITY.md` and `CHANGELOG.md`.
+2. Report NACL-7-03 to CofferFile.
+3. For 3.0: `allow_legacy=False` by default, per-algorithm KDF floors, leave the caller's file object open.
+
+### 8. Limitations
+
+This is a review by an AI model, **not** an independent certification. Windows and macOS, free-threaded Python, `fork`, network file systems and the CI were not tested.
 
 ---
 
