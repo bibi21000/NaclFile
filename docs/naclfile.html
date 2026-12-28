@@ -119,6 +119,7 @@ look at PyCoffer : <a href="https://github.com/bibi21000/PyCoffer">https://githu
 <h2 id="install">Install</h2>
 
 <pre><code>    pip install naclfile
+    pip install "naclfile[zstd]"    # for <a href="naclfile/zstd.html">naclfile.zstd</a> and <a href="naclfile/tar.html">naclfile.tar</a>
 </code></pre>
 
 <h2 id="create-your-encryption-key">Create your encryption key</h2>
@@ -207,11 +208,15 @@ not act on the data before the end of the file was read without error.</li>
 altered without the key when read with the default settings. Read them with <code>allow_legacy=False</code> and
 rewrite them with 2.x (<a href="https://github.com/bibi21000/NaclFile/blob/main/SECURITY.md">SECURITY.md</a>).</li>
 <li>Writing: use a <code>with</code> block or call <code>close()</code>. A file dropped without it is closed by the garbage
-collector, in no fixed order: it may be left without its end-of-stream marker (and with the last data not
-written), and a reader then reports it as truncated.</li>
-<li>Requires <code>cofferfile</code> 2.0.2 or later (reading by small blocks, <code>permissions</code>, reserved header words).</li>
-<li>Extracting an untrusted tar archive needs a patched Python (3.9.23, 3.10.18, 3.11.13, 3.12.11,
-3.13.4 or later): the <code>tarfile</code> filters could be bypassed before (CVE-2025-4517 and related).</li>
+collector: with <code>cofferfile</code> 2.1.0 it is aborted (<code>ResourceWarning</code>) and a reader reports it as truncated.</li>
+<li>Requires <code>cofferfile</code> 2.1.0 or later.</li>
+<li><strong>Known issue</strong>: in text mode, an interrupted <code>close()</code> can leave a partial file in place of the previous
+one, even with <code>atomic=True</code>. See <em>Known issues</em> in
+<a href="https://github.com/bibi21000/NaclFile/blob/main/SECURITY.md">SECURITY.md</a> for the workaround.</li>
+<li>Extracting an untrusted tar archive needs Python 3.10.22, 3.11.17, 3.12.15, 3.13.16, 3.14.9 or later
+(CVE-2025-4517, CVE-2026-82049 and others). Python 3.9 has no upstream fix.</li>
+<li>A tar archive can not be appended to, and reading it needs a seekable source.</li>
+<li><code>close()</code> also closes the file object you passed in.</li>
 </ul>
 
 <p>Look at documentation : <a href="https://bibi21000.github.io/NaclFile/">https://bibi21000.github.io/NaclFile/</a></p>
