@@ -21,6 +21,7 @@ from cofferfile import (  # noqa F401
     AuthenticationError,
     Cryptor,
     EncryptFile,
+    HeaderCopyCryptor,
     _open_t,
 )
 from cofferfile.decorator import reify
@@ -33,11 +34,13 @@ class NaclFile(EncryptFile):
     `naclfile.zstd`
     `naclfile.tar`
     """
+
+    key_args = ('secret_key',)
     def __init__(self, filename=None, mode=None, fileobj=None,
             chunk_size=CHUNK_SIZE, write_buffer_size=WRITE_BUFFER_SIZE,
-            secret_key=None, format_version=None, allow_legacy=True,
-            atomic=False, verify_append=True, permissions=None, nofollow=False,
-            max_chunk_size=MAX_CHUNK_SIZE,
+            secret_key=None, format_version=None, allow_legacy=False,
+            atomic=False, verify_append=True, permissions=None, nofollow=None,
+            max_chunk_size=MAX_CHUNK_SIZE, context=None, anchor=None,
         ):
         """Constructor for the NaclFile class.
 
@@ -101,13 +104,10 @@ class NaclFile(EncryptFile):
             format_version=format_version, allow_legacy=allow_legacy,
             atomic=atomic, verify_append=verify_append,
             permissions=permissions, nofollow=nofollow,
-            max_chunk_size=max_chunk_size)
+            max_chunk_size=max_chunk_size, context=context, anchor=anchor)
 
-    def __repr__(self):
-        s = repr(self.myfileobj)
-        return '<NaclFile ' + s[1:-1] + ' ' + hex(id(self)) + '>'
 
-class NaclCryptor(Cryptor):
+class NaclCryptor(HeaderCopyCryptor):
     """NaCl SecretBox (XSalsa20-Poly1305), chunk by chunk.
 
     SecretBox has no associated data, so the header of a chunk can not be bound
@@ -121,14 +121,7 @@ class NaclCryptor(Cryptor):
     releases, still readable).
     """
 
-    SUITE_VERSION = 1
-    AAD_SUITE = 1
 
-    @reify
-    def _imp_hmac(cls):
-        """Lazy loader for hmac"""
-        import importlib
-        return importlib.import_module('hmac')
 
     @reify
     def _imp_nacl_secret(cls):
@@ -251,28 +244,15 @@ class NaclCryptor(Cryptor):
     def _encrypt(self, chunk):
         return self.secret.encrypt(chunk)
 
-    def _decrypt_suite_0(self, chunk):
-        # Suite 0: no header in the data. A suite-1 chunk whose header words were
-        # rewritten to 0 would come out here with the copy of its header in front
-        # of the data (finding v2-C-1): refuse it.
-        return self._refuse_header_copy(self._decrypt(chunk))
 
-    def _encrypt_aad(self, chunk, aad):
-        return self.secret.encrypt(aad + chunk)
 
-    def _decrypt_aad(self, chunk, aad):
-        plain = self.secret.decrypt(chunk)
-        if not self._imp_hmac.compare_digest(plain[:len(aad)], aad):
-            # Authentic data, but written under another header
-            raise self._imp_nacl_exceptions.CryptoError("Header does not match the authenticated one")
-        return plain[len(aad):]
 
 
 def open(filename, mode="rb", secret_key=None,
          encoding=None, errors=None, newline=None,
-         chunk_size=CHUNK_SIZE, format_version=None, allow_legacy=True,
-         atomic=False, verify_append=True, permissions=None, nofollow=False,
-         max_chunk_size=MAX_CHUNK_SIZE):
+         chunk_size=CHUNK_SIZE, format_version=None, allow_legacy=False,
+         atomic=False, verify_append=True, permissions=None, nofollow=None,
+         max_chunk_size=MAX_CHUNK_SIZE, context=None, anchor=None):
     """Open an Nacl file in binary or text mode.
 
     The filename argument can be an actual filename (a str or bytes object), or
@@ -310,4 +290,4 @@ def open(filename, mode="rb", secret_key=None,
          format_version=format_version, allow_legacy=allow_legacy,
          atomic=atomic, verify_append=verify_append,
          permissions=permissions, nofollow=nofollow,
-         max_chunk_size=max_chunk_size)
+         max_chunk_size=max_chunk_size, context=context, anchor=anchor)
