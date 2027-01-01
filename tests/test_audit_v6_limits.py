@@ -157,7 +157,7 @@ def test_a_chunk_too_short_to_hold_the_nonce_and_the_tag_fails_authentication(pa
 
 
 @pytest.mark.parametrize("fmt, suite", [
-    (2, 1), (255, 1), (2 ** 32 - 1, 1),      # unknown chunk format
+    (255, 1), (2 ** 32 - 1, 1),      # unknown chunk format
     (1, 2), (1, 2 ** 32 - 1)])               # unknown cipher suite
 def test_unknown_format_or_suite_words_are_refused_as_unsupported(fmt, suite):
     blob = bytearray(encrypt(b"data"))
@@ -259,9 +259,10 @@ def test_non_zero_reserved_header_words_are_refused(small_blob, tmp_path):
     assert path.read_bytes() == bytes(damaged)
 
 
-def test_whole_streams_with_the_same_key_concatenate_by_design(small_blob):
-    """Documented in SECURITY.md: the key is the only identity of a stream."""
-    assert decrypt(small_blob + small_blob) == PLAIN_SMALL * 2
+def test_whole_streams_with_the_same_key_cannot_concatenate(small_blob):
+    """Format 2 chains streams: concatenation is detected."""
+    with pytest.raises(IntegrityError):
+        decrypt(small_blob + small_blob)
     with pytest.raises(AuthenticationError):
         decrypt(small_blob + encrypt(PLAIN_SMALL, chunk_size=7, key=OTHER_KEY))
 
