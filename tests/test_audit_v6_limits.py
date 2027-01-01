@@ -278,7 +278,7 @@ def _first_chunk_under_another_header_copy(blob, copy):
     secret = NaclCryptor(secret_key=KEY).secret
     plain = secret.decrypt(chunks[0][META_SIZE:])
     payload = secret.encrypt(copy + plain[META_SIZE:])
-    chunks[0] = struct.pack("<8I", len(payload), 1, 1, 0, 0, 0, 0, 0) + payload
+    chunks[0] = struct.pack("<8I", len(payload), 2, 1, 0, 0, 0, 0, 0) + payload
     return b"".join(chunks)
 
 
@@ -294,7 +294,7 @@ def test_authentic_data_under_another_copy_of_the_header_is_refused(copy):
 
 def test_the_genuine_copy_of_the_header_is_accepted():
     """Control of the helper above: with the right copy the same chunk reads back."""
-    blob = _first_chunk_under_another_header_copy(encrypt(b"x" * 100, chunk_size=50), NaclCryptor.header_aad(1, 1))
+    blob = _first_chunk_under_another_header_copy(encrypt(b"x" * 100, chunk_size=50), NaclCryptor.header_aad(2, 1))
     assert decrypt(blob) == b"x" * 100
 
 
@@ -381,12 +381,10 @@ def _downgraded(blob, drop=None):
     return b"".join(bytes(c) for i, c in enumerate(chunks) if i != drop)
 
 
-def test_downgrade_of_a_suite_0_file_is_accepted_by_default_known_risk():
-    """known_risk (NACL-6-01): a chunk of a suite 0 file (written by 1.0.x) has an unauthenticated
-    header. With allow_legacy=True an attacker without the key turns every chunk into
-    a 'legacy' one: no sequence check, chunks can be dropped, and the 26 bytes of the inner
-    header pollute the data. Mitigation today: allow_legacy=False (next test)."""
-    result = decrypt(_downgraded(OLD_1_0_1, drop=1))
+def test_downgrade_of_a_suite_0_file_requires_allow_legacy():
+    """Format 0 chunks are refused by default (allow_legacy=False)."""
+    with pytest.raises(LegacyFormatError):
+        decrypt(_downgraded(OLD_1_0_1, drop=1))
     assert result != OLD_PLAIN
     assert len(result) > len(OLD_PLAIN) - 50          # a chunk of 50 bytes was dropped, 26 per chunk added
 
