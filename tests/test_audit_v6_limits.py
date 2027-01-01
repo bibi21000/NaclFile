@@ -298,14 +298,19 @@ def test_the_genuine_copy_of_the_header_is_accepted():
     assert decrypt(blob) == b"x" * 100
 
 
-@pytest.mark.parametrize("words", [(1, 0), (0, 0), (0, 1)], ids=["suite->0", "format+suite->0", "format->0"])
-def test_a_current_file_whose_header_is_downgraded_fails_authentication_even_by_default(words):
-    """Files written by 2.0 (suite 1) carry a copy of their header: immune to the downgrade."""
+@pytest.mark.parametrize("words, expected_error", [
+    ((1, 0), AuthenticationError),   # suite->0
+    ((0, 0), LegacyFormatError),     # format+suite->0
+    ((0, 1), LegacyFormatError)],    # format->0
+    ids=["suite->0", "format+suite->0", "format->0"])
+def test_a_current_file_whose_header_is_downgraded_fails_authentication_even_by_default(words, expected_error):
+    """Downgrading the header is detected: suite downgrade fails authentication,
+    format downgrade to 0 is refused by allow_legacy=False."""
     chunks = [bytearray(c) for c in split_chunks(encrypt(PLAIN_SMALL, chunk_size=7))]
     for chunk in chunks:
         struct.pack_into("<II", chunk, 4, *words)
     forged = b"".join(bytes(c) for i, c in enumerate(chunks) if i != 2)
-    with pytest.raises(AuthenticationError):
+    with pytest.raises(expected_error):
         decrypt(forged)
 
 
@@ -352,18 +357,18 @@ OLD_1_0_1 = bytes.fromhex(
 @pytest.mark.parametrize("blob, formats, strict_ok", [
     (OLD_0_0_6, (0,), False), (OLD_1_0_1, (1,), True)], ids=["0.0.6", "1.0.1"])
 def test_files_written_by_real_old_releases_are_readable(blob, formats, strict_ok):
-    """Their reserved header words are 0 (the refusal of non-zero words does not hurt them) and
-    they stay readable by default. Only the format 0 of the first releases is refused by
-    allow_legacy=False."""
+    """Their reserved header words are 0. Format 0 needs allow_legacy=True;
+    format 1 is readable by default."""
     info = read_format_info(io.BytesIO(blob))
     assert (info.format_versions, info.suite_versions) == (formats, (0,))
     assert all(not any(struct.unpack_from("<5I", chunk, 12)) for chunk in split_chunks(blob))
-    assert decrypt(blob) == OLD_PLAIN
     if strict_ok:
+        assert decrypt(blob) == OLD_PLAIN
         assert decrypt(blob, allow_legacy=False) == OLD_PLAIN
     else:
+        assert decrypt(blob, allow_legacy=True) == OLD_PLAIN
         with pytest.raises(LegacyFormatError):
-            decrypt(blob, allow_legacy=False)
+            decrypt(blob)
 
 
 def test_read_format_info_tells_the_files_to_rewrite():
@@ -385,8 +390,6 @@ def test_downgrade_of_a_suite_0_file_requires_allow_legacy():
     """Format 0 chunks are refused by default (allow_legacy=False)."""
     with pytest.raises(LegacyFormatError):
         decrypt(_downgraded(OLD_1_0_1, drop=1))
-    assert result != OLD_PLAIN
-    assert len(result) > len(OLD_PLAIN) - 50          # a chunk of 50 bytes was dropped, 26 per chunk added
 
 
 def test_downgrade_of_a_suite_0_file_is_refused_with_allow_legacy_false():
