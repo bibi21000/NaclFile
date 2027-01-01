@@ -402,12 +402,12 @@ def test_a_source_and_a_sink_of_one_byte_per_call_lose_nothing(layer):
 
 
 @pytest.mark.parametrize("layer", ["plain", "zstd", "tar"])
-def test_known_risk_close_also_closes_the_file_object_of_the_caller(layer):
-    """Unlike gzip, bz2, lzma and tarfile (NACL-7-08)."""
+def test_close_leaves_the_file_object_of_the_caller_open(layer):
+    """Unlike gzip, bz2, lzma and tarfile (NACL-7-08, fixed in cofferfile 3.0)."""
     target = io.BytesIO()
     with _open(layer, "w", target) as stream:
         _put(layer, stream, NEW)
-    assert target.closed
+    assert not target.closed
 
 
 def test_known_risk_a_tar_archive_can_not_be_read_from_a_pipe():
