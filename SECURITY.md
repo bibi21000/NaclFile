@@ -87,8 +87,8 @@ Things to do on your side:
 * **Untrusted files.** A reader allocates a chunk *before* it can authenticate it.
   The default limit is 64 MiB; pass `max_chunk_size` (for example
   `max_chunk_size=1024 * 1024`) when you open files you do not trust and know the
-  `chunk_size` they were written with: an encrypted chunk is **98 bytes bigger** than the data it
-  holds, so the cap must be at least `chunk_size + 98`. Combine it with `allow_legacy=False`.
+  `chunk_size` they were written with: an encrypted chunk is **122 bytes bigger** than the data it
+  holds, so the cap must be at least `chunk_size + 122`. Combine it with `allow_legacy=False`.
 * **Close what you write.** Use a `with` block or call `close()`. With `cofferfile` 2.1.0 a writer
   dropped without it is aborted (`ResourceWarning`): a reader reports the file as truncated, and an
   `atomic=True` write is discarded.
@@ -111,7 +111,7 @@ audit.
 
 * The cipher is XSalsa20-Poly1305 (`SecretBox`) with a random 24-byte nonce per chunk. `SecretBox` has no
   associated data: the copy of the header (32 bytes) is put in the data, where the tag covers it. With the
-  nonce, the tag and the 26 bytes of chunk header, an encrypted chunk is 98 bytes bigger than its data.
+  nonce, the tag and the 26 bytes of chunk header, an encrypted chunk is 122 bytes bigger than its data.
 * **The default KDF costs 512 MiB of memory per call** (argon2id, 8 passes, profile 3).
   A program which calls `derive()` with a frequency an attacker can influence (a login
   form, for example) can be made to run out of memory. Pick profile 2 or explicit

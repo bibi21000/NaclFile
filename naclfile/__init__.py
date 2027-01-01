@@ -88,9 +88,9 @@ class NaclFile(EncryptFile):
         otherwise, before any file is touched).
 
         ``max_chunk_size`` (reading) is the biggest encrypted chunk accepted, 64 MiB by
-        default. An encrypted chunk is 98 bytes bigger than the data it holds (24 of
-        nonce, 16 of tag, 32 of copy of the header and 26 of chunk header): it must be at
-        least ``chunk_size + 98``. A reader allocates a chunk *before* it can authenticate it: lower it
+        default. An encrypted chunk is 122 bytes bigger than the data it holds (nonce, tag,
+        copy of the header and chunk header): it must be at
+        least ``chunk_size + 122``. A reader allocates a chunk *before* it can authenticate it: lower it
         (for example ``max_chunk_size=1024 * 1024``) when you open files you do not
         trust and know the ``chunk_size`` they were written with. A file written with a
         bigger ``chunk_size`` is then refused.

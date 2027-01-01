@@ -245,26 +245,13 @@ def test_write_buffer_size_is_accepted_by_every_layer(layer):
         _put(layer, stream, OLD)
 
 
-@pytest.mark.xfail(strict=True, reason="Tar 'a' mode now works in cofferfile 3.0")
-def test_appending_to_a_tar_is_refused_and_leaves_the_archive_untouched(tmp_path):
-    path = tmp_path / "file"
-    with _open("tar", "w", path) as stream:
-        _put("tar", stream, OLD)
-    previous = path.read_bytes()
-    with pytest.raises(io.UnsupportedOperation):
-        _open("tar", "a", path)
-    gc.collect()
-    assert path.read_bytes() == previous
-
-
-@pytest.mark.xfail(strict=True, reason="Atomic writes no longer leave temp files in the archive")
-def test_known_risk_an_atomic_archive_of_its_own_directory_contains_the_temporary_file(tmp_path):
+def test_an_atomic_archive_of_its_own_directory_skips_the_temporary_file(tmp_path):
     (tmp_path / "data").write_bytes(OLD)
     path = tmp_path / "archive"
     with _open("tar", "w", path, atomic=True) as stream:
         stream.add(tmp_path, "root")
     with _open("tar", "r", path) as stream:
-        assert any(name.startswith("root/.coffer-") for name in stream.getnames())
+        assert not any(name.startswith("root/.coffer-") for name in stream.getnames())
 
 
 def test_concurrent_appenders_are_refused_by_the_lock(tmp_path):

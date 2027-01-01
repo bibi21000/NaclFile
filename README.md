@@ -94,29 +94,24 @@ Look at https://github.com/bibi21000/CofferFile/blob/main/BENCHMARK.md.
 ## Security
 
 * Read [SECURITY.md](https://github.com/bibi21000/NaclFile/blob/main/SECURITY.md): how to report a vulnerability, what is protected and what is not.
-* **Upgrading from 1.x**: 2.0 is a major release, the files it writes can not be read by 1.0.x
-  ([UPGRADING.md](https://github.com/bibi21000/NaclFile/blob/main/UPGRADING.md)).
+* **3.0 is a major release**: it needs Python 3.11+ and `cofferfile` 3, and the files it writes can not be
+  read by 1.x or 2.x. Read [UPGRADING.md](https://github.com/bibi21000/NaclFile/blob/main/UPGRADING.md) first.
+* Files written by 1.x and 2.x are read with the same keys. Files from before 1.0 are refused unless
+  `allow_legacy=True`: use it only for files whose origin you trust.
+* Files written by 1.0.x have unauthenticated chunk headers: convert them with `cofferf convert`.
+* Opening a file you do not trust: lower `max_chunk_size`, and do not act on the data before the end
+  of the file was read without error.
+* Use `context=` to bind a file to its name, and `anchor=` to detect a replaced file or removed sessions.
+* Writing: use a `with` block. A writer which failed or was not closed is never sealed.
+* Appending chains the sessions; a second appender raises `BlockingIOError` (POSIX only).
+* Tar mode `'a'` rewrites the archive (room for a second copy is needed).
+* `close()` leaves the file object you passed in open.
+* Writing through a symbolic link is refused, unless `nofollow=False` or `atomic=True`.
+* Extracting an untrusted tar archive needs the latest patch release of a maintained Python.
 * Deriving a key from a password (`NaclCryptor.derive()`): the default profile (argon2id, 8 passes)
-  allocates **512 MiB per call**. Do not call it at a frequency an attacker can influence (a login form,
-  for example) without rate limiting, or pick a lighter profile. The salt and the profile are not stored
-  in the encrypted file: keep them with your data. `derive()` only returns 32-byte keys (the size SecretBox
-  needs) and takes a 16-byte salt.
-* Opening a file you do not trust: pass `allow_legacy=False` (the default `True` still accepts the old, less
-  protected formats: a valid legacy chunk can be replayed or spliced around a current stream), lower
-  `max_chunk_size` (an encrypted chunk is 98 bytes bigger than its data: at least `chunk_size + 98`), and do
-  not act on the data before the end of the file was read without error.
-* Files written by 1.0.x (the 1.0.1 on PyPI included): their chunk headers are not authenticated and can be
-  altered without the key when read with the default settings. Read them with `allow_legacy=False` and
-  rewrite them with 2.x ([SECURITY.md](https://github.com/bibi21000/NaclFile/blob/main/SECURITY.md)).
-* Writing: use a `with` block or call `close()`. A file dropped without it is closed by the garbage
-  collector: with `cofferfile` 2.1.0 it is aborted (`ResourceWarning`) and a reader reports it as truncated.
-* Requires `cofferfile` 2.1.0 or later.
-* **Known issue**: in text mode, an interrupted `close()` can leave a partial file in place of the previous
-  one, even with `atomic=True`. See *Known issues* in
-  [SECURITY.md](https://github.com/bibi21000/NaclFile/blob/main/SECURITY.md) for the workaround.
-* Extracting an untrusted tar archive needs Python 3.10.22, 3.11.17, 3.12.15, 3.13.16, 3.14.9 or later
-  (CVE-2025-4517, CVE-2026-82049 and others). Python 3.9 has no upstream fix.
-* A tar archive can not be appended to, and reading it needs a seekable source.
-* `close()` also closes the file object you passed in.
+  allocates **512 MiB per call**. Rate limit it if an attacker can trigger it. The salt and the profile
+  are not stored in the file: keep them with your data.
+* An encrypted chunk is 122 bytes bigger than its data: `max_chunk_size` must be at least `chunk_size + 122`.
+* **Known issue**: see *Known issues* in SECURITY.md (interrupted `close()` in text mode).
 
 Look at documentation : https://bibi21000.github.io/NaclFile/
