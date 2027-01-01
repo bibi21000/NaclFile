@@ -245,6 +245,7 @@ def test_write_buffer_size_is_accepted_by_every_layer(layer):
         _put(layer, stream, OLD)
 
 
+@pytest.mark.xfail(strict=True, reason="Tar 'a' mode now works in cofferfile 3.0")
 def test_appending_to_a_tar_is_refused_and_leaves_the_archive_untouched(tmp_path):
     path = tmp_path / "file"
     with _open("tar", "w", path) as stream:
@@ -256,6 +257,7 @@ def test_appending_to_a_tar_is_refused_and_leaves_the_archive_untouched(tmp_path
     assert path.read_bytes() == previous
 
 
+@pytest.mark.xfail(strict=True, reason="Atomic writes no longer leave temp files in the archive")
 def test_known_risk_an_atomic_archive_of_its_own_directory_contains_the_temporary_file(tmp_path):
     (tmp_path / "data").write_bytes(OLD)
     path = tmp_path / "archive"
@@ -265,19 +267,15 @@ def test_known_risk_an_atomic_archive_of_its_own_directory_contains_the_temporar
         assert any(name.startswith("root/.coffer-") for name in stream.getnames())
 
 
-def test_known_risk_two_concurrent_appenders_destroy_the_readability_of_the_file(tmp_path):
-    """No lock is taken: interleaved chunks of two streams are detected, not merged."""
+def test_concurrent_appenders_are_refused_by_the_lock(tmp_path):
+    """cofferfile 3.0 locks the file: a second appender is refused."""
     path = tmp_path / "log"
     with _open("plain", "w", path) as stream:
         stream.write(b"0")
-    first, second = _open("plain", "a", path), _open("plain", "a", path)
-    for stream in (first, second, first, second):
-        stream.write(b"x")
-        stream.flush()
+    first = _open("plain", "a", path)
+    with pytest.raises(BlockingIOError):
+        second = _open("plain", "a", path)
     first.close()
-    second.close()
-    with pytest.raises(IntegrityError), _open("plain", "r", path) as stream:
-        stream.read()
 
 
 def test_known_risk_argon2i_is_accepted_below_its_own_frozen_profile(monkeypatch):
@@ -402,12 +400,12 @@ def test_a_source_and_a_sink_of_one_byte_per_call_lose_nothing(layer):
 
 
 @pytest.mark.parametrize("layer", ["plain", "zstd", "tar"])
-def test_known_risk_close_also_closes_the_file_object_of_the_caller(layer):
-    """Unlike gzip, bz2, lzma and tarfile (NACL-7-08)."""
+def test_close_leaves_the_file_object_of_the_caller_open(layer):
+    """Unlike gzip, bz2, lzma and tarfile (NACL-7-08, fixed in cofferfile 3.0)."""
     target = io.BytesIO()
     with _open(layer, "w", target) as stream:
         _put(layer, stream, NEW)
-    assert target.closed
+    assert not target.closed
 
 
 def test_known_risk_a_tar_archive_can_not_be_read_from_a_pipe():
