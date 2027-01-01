@@ -6,7 +6,6 @@ import pytest
 from naclfile import NaclCryptor
 
 LOADERS = {
-    "_imp_hmac": "hmac",
     "_imp_nacl_secret": "nacl.secret",
     "_imp_nacl_exceptions": "nacl.exceptions",
     "_imp_nacl_utils": "nacl.utils",
