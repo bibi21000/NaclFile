@@ -51,7 +51,8 @@ OTHER_KEY = bytes(range(1, 33))
 # 24 bytes of nonce + 16 of Poly1305 tag (SecretBox), plus the copy of the header (32 bytes,
 # NaCl has no associated data) and the 26 bytes of the version 1 chunk header (version, stream
 # id, counter, flags) which are part of the encrypted data.
-CHUNK_OVERHEAD = 24 + 16 + META_SIZE + 26
+# Format 2: SecretBox overhead (24) + nonce (16) + META_SIZE (32) + inner header (34) + header copy (16)
+CHUNK_OVERHEAD = 122
 RESERVED_BYTES = range(12, 32)   # header words 3..7: written as 0, refused when not 0
 
 
@@ -100,8 +101,8 @@ def mode_of(path):
 # ----------------------------------------------------------------------------------------
 
 @pytest.mark.parametrize("plain_size", [1, 2, 63, 64, 65, 4096])
-def test_max_chunk_size_is_inclusive_and_overhead_is_98_bytes(plain_size):
-    """``max_chunk_size`` must be >= chunk_size + 98 (the reader accepts a chunk of exactly
+def test_max_chunk_size_is_inclusive_and_overhead_is_122_bytes(plain_size):
+    """``max_chunk_size`` must be >= chunk_size + 122 (the reader accepts a chunk of exactly
     ``max_chunk_size`` bytes and refuses one more)."""
     blob = encrypt(b"x" * plain_size, chunk_size=plain_size)
     encrypted = struct.unpack_from("<I", blob, 0)[0]
@@ -134,7 +135,7 @@ def test_writer_chunk_size_upper_bound_is_inclusive():
 
 def test_empty_plaintext_is_one_authenticated_marker_and_reads_back_empty():
     blob = encrypt(b"")
-    assert len(blob) == META_SIZE + CHUNK_OVERHEAD == 130
+    assert len(blob) == META_SIZE + CHUNK_OVERHEAD == 154
     assert decrypt(blob) == b""
 
 
