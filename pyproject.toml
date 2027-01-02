@@ -1,6 +1,6 @@
 [project]
 name = "naclfile"
-version = "3.0.0"
+version = "3.0.1"
 requires-python = ">= 3.11"
 readme = "README.md"
 description = "A python xxxFile like (ie GzipFile, BZ2File, ...) for manipulating Nacl encrypted files."
@@ -12,7 +12,7 @@ maintainers = [
 ]
 dependencies = [
   "PyNaCl",
-  "cofferfile>=3.0.0,<4",
+  "cofferfile>=3.0.1,<4",
 ]
 classifiers = [
 
