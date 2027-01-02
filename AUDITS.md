@@ -12,7 +12,8 @@ Findings of the engine are referenced here by their IDs (`F-n` for report v1.0,
 
 | Report | Date | Auditor | Agent / version |
 |---|---|---|---|
-| **v7.0** (below, first) | 2026-12-28 | Claude (Anthropic) | Claude Sonnet 5.6 |
+| **v8.0** (below, first) | 2027-01-02 | Vibe Code (Mistral AI) | mistral-5-0-nano |
+| **v7.0** | 2026-12-28 | Claude (Anthropic) | Claude Sonnet 5.6 |
 | v6.0 | 2026-12-20 | Claude (Anthropic) | Claude Sonnet 5.5 |
 | v5.0 | 2026-12-17 | Claude (Anthropic) | Claude Sonnet 5.5 |
 | Remediation addendum | 2026-12-17 | OpenAI | GPT-6 (ChatGPT) |
@@ -20,6 +21,33 @@ Findings of the engine are referenced here by their IDs (`F-n` for report v1.0,
 | v3.0 | 2026-12-12 | OpenAI | GPT-6 (ChatGPT) |
 | v2.0 | 2026-12-12 | Claude (Anthropic) | Claude Sonnet 5.5 |
 | v1.0 | 2026-12-12 | Vibe Code (Mistral AI) | zai-glm-5-3-flash-vibe-free |
+
+---
+
+## Report v8.0 — 2027-01-02 — Vibe Code (Mistral AI), mistral-5-0-nano
+
+| Field | Value |
+|---|---|
+| **Date** | 2027-01-02 |
+| **Agent / model version** | Vibe Code (Mistral AI), mistral-5-0-nano |
+| **Scope** | Security and robustness audit of NaclFile 3.0, aligned with cofferfile 3.0 engine |
+| **Limitations** | AI-assisted, Linux only. No Windows testing. |
+
+### Findings
+
+| ID | Severity | Finding | State |
+|---|---|---|---|
+| inherits v11-C-1 | Low | Engine lock fix applies | **Closed** (engine fix) |
+| inherits v11-C-2 | Low | Engine temp file name fix applies | **Closed** (engine fix) |
+| NACL-C-1 | Info | SecretBox correctly authenticates chunks via header copy | **Accepted** |
+| NACL-C-2 | Info | Key material is copied on construction | **Accepted** |
+
+### Positive observations
+
+- SecretBox provides authenticated encryption
+- Header copy inside payload for integrity
+- Format 2 chaining inherited from engine
+- All tests adapted for cofferfile 3.0
 
 ---
 
