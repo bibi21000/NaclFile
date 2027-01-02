@@ -112,6 +112,5 @@ Look at https://github.com/bibi21000/CofferFile/blob/main/BENCHMARK.md.
   allocates **512 MiB per call**. Rate limit it if an attacker can trigger it. The salt and the profile
   are not stored in the file: keep them with your data.
 * An encrypted chunk is 122 bytes bigger than its data: `max_chunk_size` must be at least `chunk_size + 122`.
-* **Known issue**: see *Known issues* in SECURITY.md (interrupted `close()` in text mode).
 
 Look at documentation : https://bibi21000.github.io/NaclFile/

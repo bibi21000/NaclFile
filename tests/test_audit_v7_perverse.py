@@ -137,19 +137,8 @@ def _run_interrupted(function, at):
     return state["where"]
 
 
-def _engine_xfail(reason, condition=True):
-    return pytest.mark.xfail(condition, strict=True, reason=reason)
-
-
 @pytest.mark.filterwarnings("ignore::ResourceWarning")
-@pytest.mark.parametrize("layer", [
-    pytest.param("plain", marks=_engine_xfail(
-        "NACL-7-02: cofferfile 2.0.x commits partial data", ENGINE < (2, 1))),
-    pytest.param("plain-text", marks=_engine_xfail("NACL-7-03 (engine, text mode)")),
-    "zstd",
-    pytest.param("zstd-text", marks=_engine_xfail("NACL-7-03 (engine, text mode)")),
-    "tar",
-])
+@pytest.mark.parametrize("layer", ["plain", "plain-text", "zstd", "zstd-text", "tar"])
 def test_interrupting_an_atomic_write_on_any_line_leaves_old_or_new(tmp_path, layer):
     path = tmp_path / "file"
     with _open(layer, "w", path) as stream:

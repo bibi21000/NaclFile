@@ -70,8 +70,7 @@ is now required (`pip` upgrades it). With it:
   tests turn warnings into errors, upgrade Python).
 
 An exception during `close()` now leaves `zstd` and `tar` files unsealed (and
-discards an `atomic=True` write). Read *Known issues* in [SECURITY.md](SECURITY.md)
-before relying on `atomic=True` in text mode.
+discards an `atomic=True` write). In text mode, this is also true from 3.0 on.
 
 ### In 2.0 (coming from 1.0.x)
 

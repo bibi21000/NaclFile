@@ -12,11 +12,7 @@ Use `cofferfile` **2.1.0 or later**. It is required: older versions can commit a
 
 ## Known issues
 
-Open in 2.1.0 (details in [AUDITS.md](AUDITS.md), report v7.0):
-
-* **Interrupted `close()` in text mode (NACL-7-03).** With `"wt"`, `"xt"` or `"at"`, in every layer: if Ctrl-C, a signal handler which raises or `MemoryError` happens during `close()`, a partial file can be sealed and, with `atomic=True`, **replace the previous one**. In the plain layer it can be read back as empty without error.
-  Workaround: write in binary mode, or write to a staging name and `os.replace()` it over the destination only after the `with` block ended without exception (`fsync` it first if you need durability).
-* **No locking**: two processes appending to the same file make it unreadable.
+No open issue is known in 3.0. The audit reports are in [AUDITS.md](AUDITS.md).
 
 ## Reporting a vulnerability
 
